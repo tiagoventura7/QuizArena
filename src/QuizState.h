@@ -18,6 +18,12 @@ enum Screen
 	SCR_HIDDEN
 };
 
+enum QType
+{
+	QT_CHOICE = 0,// A / B / C
+	QT_TEXT       // written answer ("describe this photo"); the host picks the best ones
+};
+
 enum QStatus
 {
 	QS_IDLE = 0,// not started yet
@@ -33,7 +39,9 @@ struct Question
 	std::string opts[ kMaxOptions ];
 	int correct   = 0; // 0..2, -1 = no correct answer (opinion poll, no points)
 	int timeLimit = 0; // seconds, 0 = no limit
-	int OptionCount() const;// 2 or 3 (C may be empty)
+	int type      = QT_CHOICE;
+	std::string image;// file in <data>/media ("" = none)
+	int OptionCount() const;// 2 or 3 (C may be empty); 0 for written answers
 };
 
 struct Settings
@@ -42,6 +50,17 @@ struct Settings
 	bool autoReveal = false;// reveal the answer as soon as the timer ends
 	int basePoints  = 1000; // points for a correct answer (fast answers get up to all of them, slow ones half)
 	bool speedBonus = true;
+	bool stopwatch   = false;// show the elapsed / answer time
+	bool soundPhones = true; // sound effects on the players' phones
+	bool soundPanel  = false;// sound effects in the control panel (to send to the PA)
+	int pickPoints   = 1000; // points for a written answer the host picks
+};
+
+struct TunnelInfo
+{
+	bool enabled = false;
+	int state    = 0;// 0 off, 1 preparing / downloading, 2 connecting, 3 online, 4 error
+	std::string url, message;
 };
 
 /// What the plugin draws. Copied once per change (cheap).
@@ -64,6 +83,13 @@ struct ScreenSnapshot
 	};
 	std::vector< Row > leaderboard;      // top 20
 	std::vector< std::string > recentNames;// most recent first
+	struct Picked
+	{
+		std::string name, text;
+	};
+	std::vector< Picked > picked;// written answers chosen by the host (current question)
+	double elapsed = 0;          // seconds the current question has been open
+	bool stopwatch = false;
 	std::string joinUrl, adminUrl, serverError;
 };
 
@@ -108,17 +134,27 @@ public:
 	// ---- participants
 	std::string Join( const std::string& name, std::string& err );// returns a token
 	bool Answer( const std::string& token, int questionId, int opt, std::string& err );
+	bool AnswerText( const std::string& token, int questionId, const std::string& text, std::string& err );
+	bool Pick( int questionId, const std::string& token, bool on );
 
 	// ---- views
 	std::string ParticipantJson( const std::string& token ) const;
 	std::string AdminJson() const;
 	std::string ResultsCsv() const;
+	std::string ExportJson() const;// quiz file with its images embedded (base64)
+	Settings GetSettings() const;
+
+	// ---- images (<data>/media/<hash>.jpg|png)
+	static std::string SaveMedia( const std::string& bytes, std::string& err );
+	static bool ValidMediaName( const std::string& name );
+	static std::string MediaPath( const std::string& name );
 	ScreenSnapshot Snapshot() const;
 	uint64_t Version() const { return version.load(); }
 
 	void SetUrls( const std::string& join, const std::string& admin, const std::vector< std::string >& allIps, int port,
 	              bool adminPin, const std::string& serverError );
 	std::string JoinUrl() const;
+	void SetTunnel( const TunnelInfo& t );
 
 	static std::string SanitizeName( const std::string& s );
 	static std::string SanitizeFileName( const std::string& s );
@@ -129,6 +165,7 @@ private:
 	{
 		int opt     = -1;
 		double secs = 0;// seconds after voting opened
+		std::string text;
 	};
 	struct Participant
 	{
@@ -141,6 +178,7 @@ private:
 		int status      = QS_IDLE;
 		double openedAt = 0;// steady clock
 		double elapsedBefore = 0;// time already spent open (voting re-opened)
+		std::vector< std::string > picked;// tokens of the written answers the host chose
 	};
 	struct Score
 	{
@@ -184,6 +222,7 @@ private:
 
 	std::string joinUrl, adminUrl, serverError;
 	std::vector< std::string > ips;
+	TunnelInfo tunnel;
 	int port      = 0;
 	bool pinSet   = false;
 	bool dirtyQuiz = false, dirtySession = false;

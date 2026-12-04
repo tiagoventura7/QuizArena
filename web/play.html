@@ -66,10 +66,22 @@ input[type=text]:focus{border-color:var(--acc)}
 .mystat b{color:var(--txt);font-size:20px}
 .off{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:#3a1220;color:#fecdd3;padding:8px 14px;border-radius:99px;font-size:14px;display:none}
 .err{color:#fca5a5;margin-top:10px;min-height:20px;font-size:15px}
+.qimg{display:none;width:100%;max-height:36vh;object-fit:contain;border-radius:16px;background:rgba(0,0,0,.25);margin:0 0 16px;cursor:zoom-in}
+.qimg.big{max-height:none;cursor:zoom-out}
+textarea{width:100%;min-height:110px;font:inherit;font-size:19px;padding:14px 16px;border-radius:14px;border:2px solid var(--line);background:rgba(0,0,0,.25);color:var(--txt);outline:none;resize:vertical}
+textarea:focus{border-color:var(--acc)}
+.cnt{text-align:right;color:var(--dim);font-size:13px;margin-top:4px}
+.mine{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px;font-size:18px;white-space:pre-wrap;word-break:break-word}
+.mine small{display:block;color:var(--dim);font-size:13px;margin-bottom:4px}
+.picks{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+.pick{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 14px;font-size:17px;word-break:break-word}
+.pick b{display:block;color:var(--dim);font-size:13px;margin-top:6px}
+.pick.me{border-color:var(--ok);background:rgba(34,197,94,.14)}
+.snd{background:none;border:0;font-size:20px;padding:4px;color:var(--txt);display:none}
 </style>
 </head>
 <body>
-<header><div class="logo">Q</div><div class="t" id="title">Quiz</div><div class="me" id="me"></div></header>
+<header><div class="logo">Q</div><div class="t" id="title">Quiz</div><div class="me" id="me"></div><button class="snd" id="snd" aria-label="sound"></button></header>
 <main>
   <section class="view" id="vJoin">
     <h1 id="joinTitle"></h1>
@@ -86,8 +98,13 @@ input[type=text]:focus{border-color:var(--acc)}
   <section class="view" id="vQ">
     <div class="qhead"><span id="qNum"></span><span class="timer" id="qTimer"></span></div>
     <div class="tbar" id="tbar"><i id="tfill"></i></div>
+    <img class="qimg" id="qImg" alt="">
     <p class="qtext" id="qText"></p>
     <div class="opts" id="opts"></div>
+    <div id="txtBox" style="display:none">
+      <div id="txtForm"><textarea id="txt" maxlength="200"></textarea><div class="cnt" id="txtCnt">0/200</div><button class="btn" id="txtSend" data-i="send"></button></div>
+      <div class="mine" id="txtMine" style="display:none"></div>
+    </div>
     <div id="res"></div>
     <div class="note" id="qNote"></div>
   </section>
@@ -100,8 +117,8 @@ input[type=text]:focus{border-color:var(--acc)}
 <div class="off" id="off"></div>
 <script>
 const T={
- pt:{joinSub:"Escreve o teu nome para entrar no quiz.",namePh:"O teu nome",join:"Entrar",hello:"Olá, {n}!",waitSub:"Aguarda pela próxima pergunta.",others:"{c} participantes",question:"Pergunta {i} de {n}",answered:"Resposta registada. Aguarda pelo resultado.",closed:"Votação fechada.",notOpen:"A votação ainda não abriu.",timeUp:"O tempo acabou.",right:"Certo!",wrong:"Errado",noAnswer:"Não respondeste",poll:"Obrigado pela tua resposta!",pts:"+{p} pontos",total:"Total: {s} pontos · {r}.º lugar",leaderboard:"Classificação",mine:"Tens <b>{s}</b> pontos · {r}.º lugar",offline:"Sem ligação… a tentar de novo",errName:"Escreve um nome.",errFull:"O quiz está cheio.",errGeneric:"Não foi possível entrar. Tenta de novo.",paused:"Em pausa",correctIs:"Resposta certa: {l}"},
- en:{joinSub:"Type your name to join the quiz.",namePh:"Your name",join:"Join",hello:"Hi, {n}!",waitSub:"Waiting for the next question.",others:"{c} players",question:"Question {i} of {n}",answered:"Answer saved. Wait for the result.",closed:"Voting is closed.",notOpen:"Voting has not opened yet.",timeUp:"Time is up.",right:"Correct!",wrong:"Wrong",noAnswer:"You did not answer",poll:"Thanks for your answer!",pts:"+{p} points",total:"Total: {s} points · #{r}",leaderboard:"Leaderboard",mine:"You have <b>{s}</b> points · #{r}",offline:"Offline… retrying",errName:"Type a name.",errFull:"The quiz is full.",errGeneric:"Could not join. Try again.",paused:"Paused",correctIs:"Correct answer: {l}"}
+ pt:{joinSub:"Escreve o teu nome para entrar no quiz.",namePh:"O teu nome",join:"Entrar",hello:"Olá, {n}!",waitSub:"Aguarda pela próxima pergunta.",others:"{c} participantes",question:"Pergunta {i} de {n}",answered:"Resposta registada. Aguarda pelo resultado.",closed:"Votação fechada.",notOpen:"A votação ainda não abriu.",timeUp:"O tempo acabou.",right:"Certo!",wrong:"Errado",noAnswer:"Não respondeste",poll:"Obrigado pela tua resposta!",pts:"+{p} pontos",total:"Total: {s} pontos · {r}.º lugar",leaderboard:"Classificação",mine:"Tens <b>{s}</b> pontos · {r}.º lugar",offline:"Sem ligação… a tentar de novo",errName:"Escreve um nome.",errFull:"O quiz está cheio.",errGeneric:"Não foi possível entrar. Tenta de novo.",paused:"Em pausa",correctIs:"Resposta certa: {l}",send:"Enviar resposta",txtPh:"Escreve a tua resposta…",yours:"A tua resposta",picked:"A tua resposta foi escolhida!",notPicked:"Respostas escolhidas",noPicks:"O apresentador está a escolher as melhores respostas…",answeredIn:"Respondeste em {s} s",chosen:"Respostas escolhidas"},
+ en:{joinSub:"Type your name to join the quiz.",namePh:"Your name",join:"Join",hello:"Hi, {n}!",waitSub:"Waiting for the next question.",others:"{c} players",question:"Question {i} of {n}",answered:"Answer saved. Wait for the result.",closed:"Voting is closed.",notOpen:"Voting has not opened yet.",timeUp:"Time is up.",right:"Correct!",wrong:"Wrong",noAnswer:"You did not answer",poll:"Thanks for your answer!",pts:"+{p} points",total:"Total: {s} points · #{r}",leaderboard:"Leaderboard",mine:"You have <b>{s}</b> points · #{r}",offline:"Offline… retrying",errName:"Type a name.",errFull:"The quiz is full.",errGeneric:"Could not join. Try again.",paused:"Paused",correctIs:"Correct answer: {l}",send:"Send answer",txtPh:"Type your answer…",yours:"Your answer",picked:"Your answer was picked!",notPicked:"Picked answers",noPicks:"The host is picking the best answers…",answeredIn:"You answered in {s} s",chosen:"Picked answers"}
 };
 const L=(new URLSearchParams(location.search).get("lang")||navigator.language||"en").toLowerCase().startsWith("pt")?"pt":"en";
 document.documentElement.lang=L;
@@ -109,8 +126,34 @@ const tr=(k,o)=>(T[L][k]||k).replace(/\{(\w)\}/g,(_,x)=>o&&o[x]!==undefined?o[x]
 document.querySelectorAll("[data-i]").forEach(e=>e.textContent=tr(e.dataset.i));
 const $=id=>document.getElementById(id);
 $("name").placeholder=tr("namePh");
+$("txt").placeholder=tr("txtPh");
 const LET=["A","B","C"];
-let token=localStorage.getItem("qz_token")||"",st=null,ver="",deadline=0,total=0,pending=false,lastQ=-1,sending=false;
+let token=localStorage.getItem("qz_token")||"",st=null,ver="",deadline=0,total=0,pending=false,lastQ=-1,sending=false,elapsedAt=0,elapsedBase=0,running=false,lastSoundQ=-1,lastStatus=-1,lastScreen="",lastTick=-1,lastTxtQ=-1;
+// ---------- sound (synthesised, no files)
+let AC=null,muted=localStorage.getItem("qz_mute")==="1";
+function unlock(){try{if(!AC)AC=new(window.AudioContext||window.webkitAudioContext)();if(AC.state==="suspended")AC.resume()}catch(e){}}
+document.addEventListener("pointerdown",unlock,{passive:true});
+function tone(f,t0,d,type,vol){if(!AC||muted||!st||!st.sound)return;const o=AC.createOscillator(),g=AC.createGain();o.type=type||"sine";o.frequency.value=f;const t=AC.currentTime+t0;g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(vol||0.25,t+0.015);g.gain.exponentialRampToValueAtTime(0.0001,t+d);o.connect(g).connect(AC.destination);o.start(t);o.stop(t+d+0.05)}
+const SFX={
+ question:()=>{tone(660,0,.18);tone(990,.12,.3)},
+ tap:()=>tone(520,0,.09,"triangle",.3),
+ tick:()=>tone(1200,0,.05,"square",.08),
+ up:()=>[523,659,784,1047].forEach((f,i)=>tone(f,i*.1,.25,"triangle",.25)),
+ down:()=>{tone(220,0,.35,"sawtooth",.12);tone(165,.18,.45,"sawtooth",.12)},
+ board:()=>[392,523,659,784,659,784].forEach((f,i)=>tone(f,i*.11,.22,"triangle",.2))
+};
+function sndBtn(){const b=$("snd");b.style.display=st&&st.sound&&st.me?"block":"none";b.textContent=muted?"🔇":"🔊"}
+$("snd").onclick=()=>{muted=!muted;localStorage.setItem("qz_mute",muted?"1":"0");unlock();sndBtn();if(!muted)SFX.tap()};
+$("qImg").onclick=()=>$("qImg").classList.toggle("big");
+$("txt").oninput=()=>$("txtCnt").textContent=$("txt").value.length+"/200";
+$("txtSend").onclick=async()=>{
+ const v=$("txt").value.trim();if(!v||!st||!st.q||sending)return;
+ sending=true;$("txtSend").disabled=true;SFX.tap();
+ try{const r=await fetch("/api/answer",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({t:token,q:st.q.id,text:v})});const j=await r.json();if(j.ok||j.error==="already"){st.q.answered=true;st.q.myText=v;st.q.mySecs=curElapsed()}}catch(e){}
+ sending=false;$("txtSend").disabled=false;ver="";render();
+};
+function curElapsed(){return running?elapsedBase+(performance.now()-elapsedAt)/1000:elapsedBase}
+function fmtClock(s){s=Math.max(0,s);const m=Math.floor(s/60),r=s-m*60;return m+":"+(r<10?"0":"")+r.toFixed(1)}
 
 function show(id){document.querySelectorAll(".view").forEach(v=>v.classList.toggle("on",v.id===id))}
 function esc(s){const d=document.createElement("div");d.textContent=s;return d.innerHTML}
@@ -132,7 +175,7 @@ $("name").value=localStorage.getItem("qz_name")||"";
 
 async function answer(i){
  if(!st||!st.q||st.q.my>=0||st.q.status!==1||sending)return;
- sending=true;st.q.my=i;render();
+ sending=true;st.q.my=i;st.q.answered=true;st.q.mySecs=curElapsed();SFX.tap();render();
  try{
   const r=await fetch("/api/answer",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({t:token,q:st.q.id,opt:i})});
   const j=await r.json();
@@ -152,6 +195,10 @@ function render(){
   const q=st.q;show("vQ");
   $("qNum").textContent=tr("question",{i:q.i,n:q.n});
   $("qText").textContent=q.text;
+  const img=$("qImg");
+  if(q.image){if(img.getAttribute("src")!==q.image)img.src=q.image;img.style.display="block"}else{img.style.display="none";img.removeAttribute("src")}
+  const isText=q.type==="text";
+  $("txtBox").style.display=isText?"block":"none";$("opts").style.display=isText?"none":"flex";
   const box=$("opts");
   if(lastQ!==q.id||box.children.length!==q.options.length){
    lastQ=q.id;box.innerHTML="";
@@ -169,34 +216,58 @@ function render(){
    b.querySelector(".pc").textContent=rev?pct+"%":"";
   });
   let note="",res="";
-  if(rev){
+  if(isText){
+   const mine=$("txtMine");
+   $("txtForm").style.display=!q.answered&&q.status===1?"block":"none";
+   mine.style.display=q.answered?"block":"none";
+   if(q.answered)mine.innerHTML="<small>"+tr("yours")+"</small>"+esc(q.myText||"");
+   if(lastTxtQ!==q.id){lastTxtQ=q.id;$("txt").value="";$("txtCnt").textContent="0/200"}
+   if(rev){
+    const pk=q.picked||[];
+    res=(q.myPicked?'<div class="result ok">'+tr("picked")+'<small>'+tr("pts",{p:q.points})+'</small></div>':"")+
+     (pk.length?'<div class="note" style="margin:14px 0 0;text-align:left">'+tr("chosen")+'</div><div class="picks">'+pk.map(p=>'<div class="pick'+(q.myPicked&&p.name===st.me.name&&p.text===q.myText?" me":"")+'">'+esc(p.text)+'<b>— '+esc(p.name)+'</b></div>').join("")+'</div>':'<div class="result na">'+tr("noPicks")+'</div>');
+    if(st.me.rank)note=tr("total",{s:st.me.score,r:st.me.rank});
+   }else if(q.answered)note=(st.stopwatch&&q.mySecs!==undefined?tr("answeredIn",{s:q.mySecs.toFixed(1).replace(".",L==="pt"?",":".")})+" · ":"")+tr("answered");
+   else if(q.status===2)note=tr("closed");
+   else if(q.status===0)note=tr("notOpen");
+  }
+  else if(rev){
    if(q.correct<0)res='<div class="result na">'+tr("poll")+'</div>';
    else if(q.my<0)res='<div class="result na">'+tr("noAnswer")+'<small>'+tr("correctIs",{l:LET[q.correct]})+'</small></div>';
    else if(q.my===q.correct)res='<div class="result ok">'+tr("right")+'<small>'+tr("pts",{p:q.points})+'</small></div>';
    else res='<div class="result ko">'+tr("wrong")+'<small>'+tr("correctIs",{l:LET[q.correct]})+'</small></div>';
    if(st.me.rank)note=tr("total",{s:st.me.score,r:st.me.rank});
-  }else if(q.my>=0)note=tr("answered");
+  }else if(q.my>=0)note=(st.stopwatch&&q.mySecs!==undefined?tr("answeredIn",{s:(+q.mySecs).toFixed(1).replace(".",L==="pt"?",":".")})+" · ":"")+tr("answered");
   else if(q.status===2)note=deadline&&q.timeLeft<=0?tr("timeUp"):tr("closed");
   else if(q.status===0)note=tr("notOpen");
   $("res").innerHTML=res;$("qNote").textContent=note;
   if(q.timeLeft!==undefined){total=q.timeTotal;deadline=performance.now()+q.timeLeft*1000;pending=q.status===1}else{deadline=0;total=0}
-  $("tbar").style.visibility=total?"visible":"hidden";$("qTimer").style.visibility=total?"visible":"hidden";
+  $("tbar").style.visibility=total?"visible":"hidden";$("qTimer").style.visibility=total||st.stopwatch?"visible":"hidden";
+  // sounds
+  if(lastSoundQ!==q.id){lastSoundQ=q.id;lastStatus=q.status;if(q.status===1)SFX.question()}
+  else if(q.status!==lastStatus){if(q.status===3){if(isText){if(q.myPicked)SFX.up()}else if(q.correct>=0&&q.my>=0)(q.my===q.correct?SFX.up:SFX.down)()}else if(q.status===1)SFX.question();lastStatus=q.status}
   tick();
  }else if(st.screen==="leaderboard"){
-  show("vLb");
+  show("vLb");if(lastScreen!=="leaderboard")SFX.board();
   $("lb").innerHTML=(st.top||[]).map((p,i)=>'<li class="'+(st.me.rank===i+1?"mine":"")+'"><span class="r">'+(i+1)+'</span><span class="n">'+esc(p.name)+'</span><span class="s">'+p.score+'</span></li>').join("");
   $("myStat").innerHTML=st.me.rank?tr("mine",{s:st.me.score,r:st.me.rank}):"";
  }else{
-  show("vWait");
+  show("vWait");lastSoundQ=-1;
   $("waitBig").textContent=tr("hello",{n:st.me.name});
   $("waitSub").textContent=st.screen==="hidden"?tr("paused"):tr("waitSub")+" · "+tr("others",{c:st.people});
  }
 }
 function tick(){
- if(!total)return;
- let left=pending?Math.max(0,(deadline-performance.now())/1000):Math.max(0,st&&st.q&&st.q.timeLeft||0);
- $("qTimer").textContent=Math.ceil(left)+"s";
+ if(!st||!st.q)return;
+ if(!total){
+  if(st.stopwatch)$("qTimer").textContent="⏱ "+fmtClock(st.q.answered&&st.q.mySecs!==undefined?+st.q.mySecs:curElapsed());
+  return;
+ }
+ let left=pending?Math.max(0,(deadline-performance.now())/1000):Math.max(0,st.q.timeLeft||0);
+ const sec=Math.ceil(left);
+ $("qTimer").textContent=(st.stopwatch&&!st.q.answered?"⏱ "+fmtClock(curElapsed())+" · ":"")+sec+"s";
  $("tfill").style.transform="scaleX("+(total?left/total:0)+")";
+ if(pending&&!st.q.answered&&sec<=5&&sec>0&&sec!==lastTick){lastTick=sec;SFX.tick()}
 }
 setInterval(tick,100);
 
@@ -208,7 +279,9 @@ async function poll(){
    const j=await r.json();
    if(token&&!j.me){token="";localStorage.removeItem("qz_token")}
    if(st&&st.q&&j.q&&st.q.id===j.q.id&&st.q.my>=0&&j.q.my<0&&sending)j.q.my=st.q.my;
-   st=j;ver=j.v;render();
+   st=j;ver=j.v;
+   if(j.q){elapsedBase=j.q.elapsed||0;elapsedAt=performance.now();running=j.q.status===1}else running=false;
+   render();lastScreen=j.screen;sndBtn();
   }
   fails=0;$("off").style.display="none";
  }catch(e){if(++fails>2){$("off").textContent=tr("offline");$("off").style.display="block"}}

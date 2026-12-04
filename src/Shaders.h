@@ -82,6 +82,45 @@ void main()
 }
 )";
 
+// Pictures with rounded corners: pos+local, uv, colour (alpha = opacity), (half w, half h, radius, -)
+static const char* kImageVS = R"(#version 410 core
+layout( location = 0 ) in vec4 aPosLocal;
+layout( location = 1 ) in vec4 aUV;
+layout( location = 2 ) in vec4 aColor;
+layout( location = 3 ) in vec4 aRect;
+uniform vec2 uTarget;
+out vec2 vLocal;
+out vec2 vUV;
+out vec4 vColor;
+out vec4 vRect;
+void main()
+{
+	vLocal      = aPosLocal.zw;
+	vUV         = aUV.xy;
+	vColor      = aColor;
+	vRect       = aRect;
+	gl_Position = vec4( aPosLocal.xy / uTarget * 2.0 - 1.0, 0.0, 1.0 );
+}
+)";
+
+static const char* kImageFS = R"(#version 410 core
+uniform sampler2D uTex;
+in vec2 vLocal;
+in vec2 vUV;
+in vec4 vColor;
+in vec4 vRect;
+out vec4 fragColor;
+void main()
+{
+	vec2 q  = abs( vLocal ) - vRect.xy + vRect.z;
+	float d = length( max( q, 0.0 ) ) + min( max( q.x, q.y ), 0.0 ) - vRect.z;
+	float m = 1.0 - smoothstep( -0.7, 0.7, d );
+	vec4 c  = texture( uTex, vUV );
+	float a = c.a * vColor.a * m;
+	fragColor = vec4( c.rgb * a, a );
+}
+)";
+
 static const char* kFullscreenVS = R"(#version 410 core
 out vec2 vUV;
 void main()

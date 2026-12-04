@@ -129,7 +129,111 @@ static std::string CleanText( const std::string& in, size_t maxCp, bool allowNew
 
 int Question::OptionCount() const
 {
+	if( type == QT_TEXT )
+		return 0;
 	return opts[ 2 ].empty() ? 2 : 3;
+}
+
+// ---------------------------------------------------------------------------
+// Images
+// ---------------------------------------------------------------------------
+
+static const char* kB64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+static std::string B64Encode( const std::string& in )
+{
+	std::string out;
+	out.reserve( ( in.size() + 2 ) / 3 * 4 );
+	for( size_t i = 0; i < in.size(); i += 3 )
+	{
+		uint32_t n = (uint32_t)(unsigned char)in[ i ] << 16;
+		if( i + 1 < in.size() )
+			n |= (uint32_t)(unsigned char)in[ i + 1 ] << 8;
+		if( i + 2 < in.size() )
+			n |= (uint32_t)(unsigned char)in[ i + 2 ];
+		out += kB64[ ( n >> 18 ) & 63 ];
+		out += kB64[ ( n >> 12 ) & 63 ];
+		out += i + 1 < in.size() ? kB64[ ( n >> 6 ) & 63 ] : '=';
+		out += i + 2 < in.size() ? kB64[ n & 63 ] : '=';
+	}
+	return out;
+}
+
+static std::string B64Decode( const std::string& in )
+{
+	int map[ 256 ];
+	for( int& m : map )
+		m = -1;
+	for( int i = 0; i < 64; ++i )
+		map[ (unsigned char)kB64[ i ] ] = i;
+	std::string out;
+	uint32_t buf = 0;
+	int bits     = 0;
+	for( char c : in )
+	{
+		int v = map[ (unsigned char)c ];
+		if( v < 0 )
+			continue;
+		buf = ( buf << 6 ) | (uint32_t)v;
+		bits += 6;
+		if( bits >= 8 )
+		{
+			bits -= 8;
+			out += (char)( ( buf >> bits ) & 0xFF );
+		}
+	}
+	return out;
+}
+
+bool QuizState::ValidMediaName( const std::string& n )
+{
+	if( n.size() != 20 || n[ 16 ] != '.' )
+		return false;
+	for( int i = 0; i < 16; ++i )
+		if( !std::isxdigit( (unsigned char)n[ i ] ) || std::isupper( (unsigned char)n[ i ] ) )
+			return false;
+	std::string ext = n.substr( 17 );
+	return ext == "jpg" || ext == "png";
+}
+
+std::string QuizState::MediaPath( const std::string& n )
+{
+	if( !ValidMediaName( n ) )
+		return {};
+	return ToU8( U8( DataDir() ) / "media" / U8( n ) );
+}
+
+std::string QuizState::SaveMedia( const std::string& bytes, std::string& err )
+{
+	const char* ext = nullptr;
+	if( bytes.size() > 3 && (unsigned char)bytes[ 0 ] == 0xFF && (unsigned char)bytes[ 1 ] == 0xD8 && (unsigned char)bytes[ 2 ] == 0xFF )
+		ext = "jpg";
+	else if( bytes.size() > 8 && bytes.compare( 0, 8, "\x89PNG\r\n\x1a\n" ) == 0 )
+		ext = "png";
+	if( !ext )
+	{
+		err = "format";
+		return {};
+	}
+	if( bytes.size() > 12 * 1024 * 1024 )
+	{
+		err = "too large";
+		return {};
+	}
+	uint64_t h = 1469598103934665603ull;// FNV-1a: same picture -> same file
+	for( unsigned char c : bytes )
+		h = ( h ^ c ) * 1099511628211ull;
+	char name[ 32 ];
+	std::snprintf( name, sizeof( name ), "%016llx.%s", (unsigned long long)h, ext );
+	std::error_code ec;
+	fs::create_directories( U8( DataDir() ) / "media", ec );
+	std::string path = MediaPath( name );
+	if( !fs::exists( U8( path ), ec ) && !WriteFileAtomic( path, bytes ) )
+	{
+		err = "write";
+		return {};
+	}
+	return name;
 }
 
 QuizState& Quiz()
@@ -227,7 +331,9 @@ std::string QuizState::PathFor( const std::string& n, bool session ) const
 static json QuestionToJson( const Question& q )
 {
 	return json{ { "id", q.id },
+		         { "type", q.type == QT_TEXT ? "text" : "choice" },
 		         { "text", q.text },
+		         { "image", q.image },
 		         { "options", json::array( { q.opts[ 0 ], q.opts[ 1 ], q.opts[ 2 ] } ) },
 		         { "correct", q.correct },
 		         { "time", q.timeLimit } };
@@ -241,7 +347,11 @@ std::string QuizState::QuizJsonLocked() const
 	j[ "settings" ] = { { "autoOpen", settings.autoOpen },
 		                { "autoReveal", settings.autoReveal },
 		                { "points", settings.basePoints },
-		                { "speedBonus", settings.speedBonus } };
+		                { "speedBonus", settings.speedBonus },
+		                { "stopwatch", settings.stopwatch },
+		                { "soundPhones", settings.soundPhones },
+		                { "soundPanel", settings.soundPanel },
+		                { "pickPoints", settings.pickPoints } };
 	j[ "questions" ] = json::array();
 	for( auto& q : questions )
 		j[ "questions" ].push_back( QuestionToJson( q ) );
@@ -261,20 +371,25 @@ std::string QuizState::SessionJsonLocked() const
 	j[ "current" ] = current >= 0 && current < (int)questions.size() ? questions[ current ].id : -1;
 	j[ "runs" ]    = json::object();
 	for( auto& [ id, r ] : runs )
-		j[ "runs" ][ std::to_string( id ) ] = { { "status", r.status }, { "elapsed", ElapsedLocked( id ) } };
+		j[ "runs" ][ std::to_string( id ) ] = { { "status", r.status }, { "elapsed", ElapsedLocked( id ) }, { "picked", r.picked } };
 	j[ "people" ] = json::array();
 	for( auto& p : people )
 	{
 		json a = json::object();
 		for( auto& [ qid, ans ] : p.answers )
-			a[ std::to_string( qid ) ] = { ans.opt, std::round( ans.secs * 1000.0 ) / 1000.0 };
+		{
+			json e = { ans.opt, std::round( ans.secs * 1000.0 ) / 1000.0 };
+			if( !ans.text.empty() )
+				e.push_back( ans.text );
+			a[ std::to_string( qid ) ] = e;
+		}
 		j[ "people" ].push_back( { { "token", p.token }, { "name", p.name }, { "joined", p.joined }, { "answers", a } } );
 	}
 	return j.dump();
 }
 
 static bool ParseQuiz( const std::string& text, std::string& title, Settings& st, std::vector< Question >& qs, int& nextId,
-                       std::string& err )
+                       std::string& err, int firstFreeId = 1 )
 {
 	json j = json::parse( text, nullptr, false );
 	if( j.is_discarded() || !j.is_object() )
@@ -290,6 +405,10 @@ static bool ParseQuiz( const std::string& text, std::string& title, Settings& st
 		st.autoReveal = s.value( "autoReveal", false );
 		st.basePoints = std::clamp( s.value( "points", 1000 ), 0, 100000 );
 		st.speedBonus = s.value( "speedBonus", true );
+		st.stopwatch   = s.value( "stopwatch", false );
+		st.soundPhones = s.value( "soundPhones", true );
+		st.soundPanel  = s.value( "soundPanel", false );
+		st.pickPoints  = std::clamp( s.value( "pickPoints", 1000 ), 0, 100000 );
 	}
 	qs.clear();
 	int maxId = 0;
@@ -308,7 +427,13 @@ static bool ParseQuiz( const std::string& text, std::string& title, Settings& st
 						q.opts[ k ] = CleanText( e[ "options" ][ k ].get< std::string >(), 120, false );
 			q.correct   = e.value( "correct", 0 );
 			q.timeLimit = std::clamp( e.value( "time", 0 ), 0, 3600 );
-			if( q.correct < -1 || q.correct >= q.OptionCount() )
+			q.type      = e.value( "type", std::string() ) == "text" ? QT_TEXT : QT_CHOICE;
+			q.image     = e.value( "image", std::string() );
+			if( !QuizState::ValidMediaName( q.image ) )
+				q.image.clear();
+			if( q.type == QT_TEXT )
+				q.correct = -1;
+			else if( q.correct < -1 || q.correct >= q.OptionCount() )
 				q.correct = 0;
 			qs.push_back( q );
 		}
@@ -317,6 +442,7 @@ static bool ParseQuiz( const std::string& text, std::string& title, Settings& st
 	std::vector< int > seen;
 	for( auto& q : qs )
 		maxId = std::max( maxId, q.id );
+	maxId = std::max( maxId, firstFreeId - 1 );// new questions never reuse the id (and answers) of a deleted one
 	for( auto& q : qs )
 	{
 		if( q.id <= 0 || std::find( seen.begin(), seen.end(), q.id ) != seen.end() )
@@ -377,6 +503,10 @@ void QuizState::LoadSessionLocked()
 				r.status        = std::clamp( v.value( "status", 0 ), 0, (int)QS_REVEALED );
 				r.elapsedBefore = v.value( "elapsed", 0.0 );
 				r.openedAt      = SteadyNow();
+				if( v.contains( "picked" ) && v[ "picked" ].is_array() )
+					for( auto& t : v[ "picked" ] )
+						if( t.is_string() )
+							r.picked.push_back( t.get< std::string >() );
 				runs[ id ]      = r;
 			}
 		if( j.contains( "people" ) && j[ "people" ].is_array() )
@@ -390,11 +520,12 @@ void QuizState::LoadSessionLocked()
 					continue;
 				if( e.contains( "answers" ) && e[ "answers" ].is_object() )
 					for( auto& [ k, v ] : e[ "answers" ].items() )
-						if( v.is_array() && v.size() == 2 )
+						if( v.is_array() && v.size() >= 2 )
 						{
 							int id = std::atoi( k.c_str() );
 							if( IndexOfId( id ) >= 0 )
-								p.answers[ id ] = { v[ 0 ].get< int >(), v[ 1 ].get< double >() };
+								p.answers[ id ] = { v[ 0 ].get< int >(), v[ 1 ].get< double >(),
+									                v.size() > 2 && v[ 2 ].is_string() ? v[ 2 ].get< std::string >() : std::string() };
 						}
 				byToken[ p.token ] = people.size();
 				people.push_back( std::move( p ) );
@@ -592,6 +723,20 @@ bool QuizState::ImportQuiz( const std::string& n0, const std::string& text, std:
 	}
 	if( !ParseQuiz( text, t, st, qs, nid, err ) )
 		return false;
+	{
+		json j = json::parse( text, nullptr, false );
+		if( j.is_object() && j.contains( "media" ) && j[ "media" ].is_object() )
+			for( auto& [ k, v ] : j[ "media" ].items() )
+				if( ValidMediaName( k ) && v.is_string() )
+				{
+					std::string e2, saved = SaveMedia( B64Decode( v.get< std::string >() ), e2 );
+					if( !saved.empty() && saved != k )// keep the name the questions use
+					{
+						std::error_code ec;
+						fs::copy_file( U8( MediaPath( saved ) ), U8( MediaPath( k ) ), fs::copy_options::skip_existing, ec );
+					}
+				}
+	}
 	std::lock_guard< std::mutex > lock( m );
 	name      = n;
 	title     = t;
@@ -618,8 +763,12 @@ bool QuizState::SetQuizJson( const std::string& body, std::string& err )
 	std::string t;
 	Settings st;
 	std::vector< Question > qs;
-	int nid = 1;
-	if( !ParseQuiz( body, t, st, qs, nid, err ) )
+	int nid = 1, firstFree;
+	{
+		std::lock_guard< std::mutex > lock( m );
+		firstFree = nextId;
+	}
+	if( !ParseQuiz( body, t, st, qs, nid, err, firstFree ) )
 		return false;
 	std::lock_guard< std::mutex > lock( m );
 	// keep the current question (by id) and drop answers/runs of removed questions
@@ -963,7 +1112,7 @@ bool QuizState::Answer( const std::string& token, int qid, int opt, std::string&
 		err = "closed";
 		return false;
 	}
-	if( opt < 0 || opt >= q.OptionCount() )
+	if( q.type != QT_CHOICE || opt < 0 || opt >= q.OptionCount() )
 	{
 		err = "option";
 		return false;
@@ -979,6 +1128,95 @@ bool QuizState::Answer( const std::string& token, int qid, int opt, std::string&
 	return true;
 }
 
+bool QuizState::AnswerText( const std::string& token, int qid, const std::string& raw, std::string& err )
+{
+	std::string text = CleanText( raw, 200, false );
+	if( text.empty() )
+	{
+		err = "empty";
+		return false;
+	}
+	std::lock_guard< std::mutex > lock( m );
+	auto it = byToken.find( token );
+	if( it == byToken.end() )
+	{
+		err = "unknown";
+		return false;
+	}
+	if( current < 0 || current >= (int)questions.size() || questions[ current ].id != qid || questions[ current ].type != QT_TEXT )
+	{
+		err = "closed";
+		return false;
+	}
+	const QRun* r = FindRun( qid );
+	if( !r || r->status != QS_OPEN )
+	{
+		err = "closed";
+		return false;
+	}
+	Participant& p = people[ it->second ];
+	if( p.answers.count( qid ) )
+	{
+		err = "already";
+		return false;
+	}
+	p.answers[ qid ] = { -1, ElapsedLocked( qid ), text };
+	Touch( false, true );
+	return true;
+}
+
+bool QuizState::Pick( int qid, const std::string& token, bool on )
+{
+	std::lock_guard< std::mutex > lock( m );
+	if( IndexOfId( qid ) < 0 || !byToken.count( token ) )
+		return false;
+	auto& v = Run( qid ).picked;
+	auto it = std::find( v.begin(), v.end(), token );
+	if( on && it == v.end() )
+		v.push_back( token );
+	else if( !on && it != v.end() )
+		v.erase( it );
+	else
+		return true;
+	Touch( false, true );
+	return true;
+}
+
+Settings QuizState::GetSettings() const
+{
+	std::lock_guard< std::mutex > lock( m );
+	return settings;
+}
+
+void QuizState::SetTunnel( const TunnelInfo& t )
+{
+	std::lock_guard< std::mutex > lock( m );
+	if( t.enabled == tunnel.enabled && t.state == tunnel.state && t.url == tunnel.url && t.message == tunnel.message )
+		return;
+	tunnel = t;
+	++version;
+}
+
+std::string QuizState::ExportJson() const
+{
+	json j;
+	{
+		std::lock_guard< std::mutex > lock( m );
+		j = json::parse( QuizJsonLocked() );
+	}
+	json media = json::object();
+	for( auto& q : j[ "questions" ] )
+	{
+		std::string n = q.value( "image", std::string() );
+		std::string data;
+		if( !n.empty() && !media.contains( n ) && ReadText( MediaPath( n ), data ) )
+			media[ n ] = B64Encode( data );
+	}
+	if( !media.empty() )
+		j[ "media" ] = media;
+	return j.dump( 2 );
+}
+
 // ---------------------------------------------------------------------------
 // Views
 // ---------------------------------------------------------------------------
@@ -991,11 +1229,11 @@ void QuizState::CountsLocked( const Question& q, int counts[ kMaxOptions ], int&
 	for( auto& p : people )
 	{
 		auto it = p.answers.find( q.id );
-		if( it != p.answers.end() && it->second.opt >= 0 && it->second.opt < kMaxOptions )
-		{
+		if( it == p.answers.end() )
+			continue;
+		++answered;
+		if( it->second.opt >= 0 && it->second.opt < kMaxOptions )
 			++counts[ it->second.opt ];
-			++answered;
-		}
 	}
 }
 
@@ -1014,7 +1252,16 @@ std::vector< QuizState::Score > QuizState::ScoresLocked() const
 			if( !r || r->status != QS_REVEALED || qi < 0 )
 				continue;
 			const Question& q = questions[ qi ];
-			if( q.correct >= 0 && a.opt == q.correct )
+			if( q.type == QT_TEXT )
+			{
+				if( std::find( r->picked.begin(), r->picked.end(), p.token ) != r->picked.end() )
+				{
+					sc.score += settings.pickPoints;
+					++sc.correct;
+					sc.time += a.secs;
+				}
+			}
+			else if( q.correct >= 0 && a.opt == q.correct )
 			{
 				sc.score += Points( q, a.secs, settings );
 				++sc.correct;
@@ -1052,6 +1299,8 @@ std::string QuizState::ParticipantJson( const std::string& token ) const
 	j[ "screen" ] = ScreenName( screen );
 	j[ "title" ]  = title;
 	j[ "people" ] = people.size();
+	j[ "stopwatch" ] = settings.stopwatch;
+	j[ "sound" ]     = settings.soundPhones;
 	auto it       = byToken.find( token );
 	const Participant* me = it == byToken.end() ? nullptr : &people[ it->second ];
 	auto scores           = ScoresLocked();
@@ -1077,6 +1326,10 @@ std::string QuizState::ParticipantJson( const std::string& token ) const
 		jq[ "n" ]      = questions.size();
 		jq[ "text" ]   = q.text;
 		jq[ "status" ] = status;
+		jq[ "type" ]   = q.type == QT_TEXT ? "text" : "choice";
+		if( !q.image.empty() )
+			jq[ "image" ] = "/media/" + q.image;
+		jq[ "elapsed" ] = std::round( ElapsedLocked( q.id ) * 10.0 ) / 10.0;
 		jq[ "options" ] = json::array();
 		for( int k = 0; k < q.OptionCount(); ++k )
 			jq[ "options" ].push_back( q.opts[ k ] );
@@ -1087,14 +1340,44 @@ std::string QuizState::ParticipantJson( const std::string& token ) const
 			jq[ "timeTotal" ] = q.timeLimit;
 		}
 		int mine = -1;
+		const AnswerRec* myAns = nullptr;
 		if( me )
 		{
 			auto a = me->answers.find( q.id );
 			if( a != me->answers.end() )
-				mine = a->second.opt;
+				mine = a->second.opt, myAns = &a->second;
 		}
 		jq[ "my" ] = mine;
-		if( status == QS_REVEALED )
+		jq[ "answered" ] = myAns != nullptr;
+		if( myAns )
+		{
+			jq[ "mySecs" ] = std::round( myAns->secs * 10.0 ) / 10.0;
+			if( q.type == QT_TEXT )
+				jq[ "myText" ] = myAns->text;
+		}
+		if( status == QS_REVEALED && q.type == QT_TEXT )
+		{
+			jq[ "picked" ] = json::array();
+			bool mePicked  = false;
+			if( r )
+				for( auto& t : r->picked )
+				{
+					auto pi = byToken.find( t );
+					if( pi == byToken.end() )
+						continue;
+					const Participant& pp = people[ pi->second ];
+					auto a                = pp.answers.find( q.id );
+					if( a == pp.answers.end() )
+						continue;
+					if( &pp == me )
+						mePicked = true;
+					if( jq[ "picked" ].size() < 12 )
+						jq[ "picked" ].push_back( { { "name", pp.name }, { "text", a->second.text } } );
+				}
+			jq[ "myPicked" ] = mePicked;
+			jq[ "points" ]   = mePicked ? settings.pickPoints : 0;
+		}
+		else if( status == QS_REVEALED )
 		{
 			jq[ "correct" ] = q.correct;
 			int counts[ kMaxOptions ], answered;
@@ -1145,8 +1428,30 @@ std::string QuizState::AdminJson() const
 		double tl = TimeLeftLocked( q );
 		if( tl >= 0 )
 			e[ "timeLeft" ] = std::round( tl * 10.0 ) / 10.0;
+		e[ "elapsed" ] = std::round( ElapsedLocked( q.id ) * 10.0 ) / 10.0;
+		e[ "picked" ]  = r ? r->picked.size() : 0;
 		j[ "runs" ].push_back( e );
 	}
+	// written answers of the current question, for the host to pick from
+	j[ "texts" ] = json::array();
+	if( current >= 0 && current < (int)questions.size() && questions[ current ].type == QT_TEXT )
+	{
+		const Question& q = questions[ current ];
+		const QRun* r     = FindRun( q.id );
+		for( auto& p : people )
+		{
+			auto a = p.answers.find( q.id );
+			if( a == p.answers.end() )
+				continue;
+			bool picked = r && std::find( r->picked.begin(), r->picked.end(), p.token ) != r->picked.end();
+			j[ "texts" ].push_back( { { "token", p.token },
+				                      { "name", p.name },
+				                      { "text", a->second.text },
+				                      { "secs", std::round( a->second.secs * 10.0 ) / 10.0 },
+				                      { "picked", picked } } );
+		}
+	}
+	j[ "tunnel" ] = { { "enabled", tunnel.enabled }, { "state", tunnel.state }, { "url", tunnel.url }, { "message", tunnel.message } };
 	auto scores = ScoresLocked();
 	j[ "people" ] = json::array();
 	for( size_t i = 0; i < scores.size(); ++i )
@@ -1194,6 +1499,8 @@ std::string QuizState::ResultsCsv() const
 			out += ";";
 			if( a != s.p->answers.end() && a->second.opt >= 0 && a->second.opt < kMaxOptions )
 				out += letters[ a->second.opt ];
+			else if( a != s.p->answers.end() && !a->second.text.empty() )
+				out += CsvField( a->second.text );
 		}
 		out += "\r\n";
 	}
@@ -1213,6 +1520,7 @@ ScreenSnapshot QuizState::Snapshot() const
 	s.joinUrl      = joinUrl;
 	s.adminUrl     = adminUrl;
 	s.serverError  = serverError;
+	s.stopwatch    = settings.stopwatch;
 	if( current >= 0 && current < (int)questions.size() )
 	{
 		s.q           = questions[ current ];
@@ -1221,6 +1529,17 @@ ScreenSnapshot QuizState::Snapshot() const
 		CountsLocked( s.q, s.counts, s.answered );
 		s.timeLeft  = TimeLeftLocked( s.q );
 		s.timeTotal = s.q.timeLimit;
+		s.elapsed   = ElapsedLocked( s.q.id );
+		if( r )
+			for( auto& t : r->picked )
+			{
+				auto pi = byToken.find( t );
+				if( pi == byToken.end() )
+					continue;
+				auto a = people[ pi->second ].answers.find( s.q.id );
+				if( a != people[ pi->second ].answers.end() )
+					s.picked.push_back( { people[ pi->second ].name, a->second.text } );
+			}
 	}
 	auto scores = ScoresLocked();
 	for( size_t i = 0; i < scores.size() && i < 20; ++i )

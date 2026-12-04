@@ -1,6 +1,8 @@
 #pragma once
 #include <FFGLSDK.h>
+#include <atomic>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -95,6 +97,16 @@ private:
 	float FitText( Font f, const std::string& s, float x, float top, float maxW, float maxH, float emMax, float emMin, int maxLines,
 	               float align, RGBA c, float lineH = 1.18f );
 	void QrQuad( float x, float y, float side, float alpha );
+	struct Picture
+	{
+		GLuint tex = 0;
+		int w = 0, h = 0;
+	};
+	const Picture* GetPicture( const std::string& name );
+	// draws the picture fitted ("contain") into the box; returns false while it is still loading
+	bool PictureBox( const std::string& name, float x, float y, float w, float h, float r, float alpha, bool card = true );
+	void DrawTextQuestion( const qz::ScreenSnapshot& s, const Theme& t, float a, double now );
+	void DrawHeader( const qz::ScreenSnapshot& s, const Theme& t, float a, float top, bool showUrl );
 	void Flush();
 
 	void DrawLobby( const qz::ScreenSnapshot& s, const Theme& t, float a, double now );
@@ -143,4 +155,28 @@ private:
 	int outW = 0, outH = 0;
 	float sc = 1, ox = 0, oy = 0;
 	std::vector< float > rects, textB, textR, qrVerts;
+
+	// pictures (decoded on a background thread)
+	struct Decoded
+	{
+		std::atomic< bool > done{ false };
+		bool ok = false;
+		int w = 0, h = 0;
+		std::vector< unsigned char > px;
+	};
+	struct PicEntry
+	{
+		Picture pic;
+		std::shared_ptr< Decoded > pending;
+		double lastUse = 0;
+	};
+	std::map< std::string, PicEntry > pictures;
+	struct PicDraw
+	{
+		GLuint tex;
+		std::vector< float > v;
+	};
+	std::vector< PicDraw > picDraws;
+	GLuint progImage = 0, imgVao = 0, imgVbo = 0;
+	double frameNow = 0;
 };

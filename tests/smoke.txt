@@ -34,3 +34,15 @@ shot hidden.ppm
 set 6 1
 set 6 0
 run 0.5
+# picture question and written answers
+sh python3 smoke_setup.py 8191
+run 1.5
+shot picture.ppm
+set 2 1
+set 2 0
+run 1
+shot text-open.ppm
+set 4 1
+set 4 0
+run 1.5
+shot text-reveal.ppm

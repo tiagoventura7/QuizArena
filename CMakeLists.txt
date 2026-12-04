@@ -7,8 +7,8 @@ if(APPLE)
     endif()
 endif()
 
-project(QuizArena VERSION 1.0.0 LANGUAGES C CXX)
-set(QZ_VERSION_STRING "1.0.0")
+project(QuizArena VERSION 1.1.0 LANGUAGES C CXX)
+set(QZ_VERSION_STRING "1.1.0")
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -67,6 +67,7 @@ add_custom_command(
 add_library(qz_core STATIC
     src/QuizState.cpp
     src/HttpServer.cpp
+    src/Tunnel.cpp
     src/QrMatrix.cpp
     src/Platform.cpp
     third_party/qrcodegen/qrcodegen.cpp
@@ -77,7 +78,7 @@ find_package(Threads REQUIRED)
 target_link_libraries(qz_core PUBLIC Threads::Threads)
 if(WIN32)
     target_compile_definitions(qz_core PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS _WIN32_WINNT=0x0601)
-    target_link_libraries(qz_core PUBLIC ws2_32 iphlpapi shell32 ole32 uuid)
+    target_link_libraries(qz_core PUBLIC ws2_32 iphlpapi shell32 ole32 uuid urlmon)
     if(MINGW AND CMAKE_HOST_UNIX)
         # The FFGL SDK includes <Windows.h>; MinGW headers on case-sensitive file systems are lowercase.
         file(WRITE ${CMAKE_BINARY_DIR}/compat/Windows.h "#include <windows.h>\n")

@@ -1,6 +1,5 @@
 # Documentation images (run by make_images.sh; the web server of the plugin answers on port 8097)
 text 22 8097
-text 24 http://192.168.1.50:8097
 set 10 0
 run 1
 sh python3 populate.py setup 8097
@@ -59,3 +58,26 @@ set 16 2
 sh python3 populate.py action 8097 show 3
 run 2
 shot transparent.rgba
+# picture question (dark theme)
+set 16 0
+sh python3 populate.py action 8097 show 4
+run 0.3
+sh python3 populate.py vote 8097 4,19,2
+set 4 1
+set 4 0
+run 2
+shot image-question.ppm
+# written answers ("describe this photo")
+sh python3 populate.py action 8097 show 5
+run 0.3
+sh python3 populate.py texts 8097 11
+sh python3 populate.py phonetext 8097 phone-text.png "Um veleiro ao pôr do sol"
+run 2
+shot text-open.ppm
+sh python3 populate.py pick 8097 1,3,6,me
+sh python3 populate.py admin 8097 admin-text.png
+set 4 1
+set 4 0
+run 2.5
+shot text-reveal.ppm
+sh python3 populate.py phone 8097 phone-picked.png

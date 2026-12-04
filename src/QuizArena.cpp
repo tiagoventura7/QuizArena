@@ -2,6 +2,8 @@
 #include "GLUtil.h"
 #include "Platform.h"
 #include "Shaders.h"
+#include <stb_image.h>
+#include <thread>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -19,13 +21,14 @@ using namespace qz;
 #	define QZ_NAME "Quiz Arena"
 #endif
 
-static CFFGLPluginInfo PluginInfo( PluginFactory< QuizArena >, QZ_ID, QZ_NAME, 2, 1, 1, 0, FF_SOURCE,
+static CFFGLPluginInfo PluginInfo( PluginFactory< QuizArena >, QZ_ID, QZ_NAME, 2, 1, 1, 1, FF_SOURCE,
                                    TR( "Live audience quiz: players answer A/B/C on their phones via QR code",
                                        "Quiz ao vivo: o publico responde A/B/C no telemovel via codigo QR" ),
                                    "Quiz Arena by Tiago Ventura" );
 
 static const int kFloats     = 8; // x y u v r g b a
 static const int kRectFloats = 12;// x y lx ly r g b a hw hh rad soft
+static const int kImgFloats  = 16;// x y lx ly u v - - r g b a hw hh rad -
 
 enum LiveMode
 {
@@ -284,7 +287,8 @@ FFResult QuizArena::InitGL( const FFGLViewportStruct* vp )
 	progQr   = BuildProgram( "qr", kQuadVS, kQrFS );
 	progRect = BuildProgram( "rect", kRectVS, kRectFS );
 	progBg   = BuildProgram( "bg", kFullscreenVS, kBgFS );
-	if( !progText || !progQr || !progRect || !progBg )
+	progImage = BuildProgram( "image", kImageVS, kImageFS );
+	if( !progText || !progQr || !progRect || !progBg || !progImage )
 	{
 		DeInitGL();
 		return FF_FAIL;
@@ -307,6 +311,15 @@ FFResult QuizArena::InitGL( const FFGLViewportStruct* vp )
 		glEnableVertexAttribArray( i );
 		glVertexAttribPointer( i, 4, GL_FLOAT, GL_FALSE, kRectFloats * sizeof( float ), (void*)( 4 * i * sizeof( float ) ) );
 	}
+	glGenVertexArrays( 1, &imgVao );
+	glGenBuffers( 1, &imgVbo );
+	glBindVertexArray( imgVao );
+	glBindBuffer( GL_ARRAY_BUFFER, imgVbo );
+	for( int i = 0; i < 4; ++i )
+	{
+		glEnableVertexAttribArray( i );
+		glVertexAttribPointer( i, 4, GL_FLOAT, GL_FALSE, kImgFloats * sizeof( float ), (void*)( 4 * i * sizeof( float ) ) );
+	}
 	glBindVertexArray( 0 );
 	glBindBuffer( GL_ARRAY_BUFFER, 0 );
 	glGenVertexArrays( 1, &emptyVao );
@@ -316,16 +329,20 @@ FFResult QuizArena::InitGL( const FFGLViewportStruct* vp )
 
 FFResult QuizArena::DeInitGL()
 {
-	for( GLuint* p : { &progText, &progQr, &progRect, &progBg } )
+	for( GLuint* p : { &progText, &progQr, &progRect, &progBg, &progImage } )
 	{
 		if( *p )
 			glDeleteProgram( *p );
 		*p = 0;
 	}
-	for( GLuint* b : { &vbo, &rectVbo } )
+	for( GLuint* b : { &vbo, &rectVbo, &imgVbo } )
 		if( *b )
 			glDeleteBuffers( 1, b ), *b = 0;
-	for( GLuint* a : { &vao, &rectVao, &emptyVao } )
+	for( auto& kv : pictures )
+		if( kv.second.pic.tex )
+			glDeleteTextures( 1, &kv.second.pic.tex );
+	pictures.clear();
+	for( GLuint* a : { &vao, &rectVao, &emptyVao, &imgVao } )
 		if( *a )
 			glDeleteVertexArrays( 1, a ), *a = 0;
 	if( qrTex )
@@ -607,6 +624,91 @@ void QuizArena::QrQuad( float x, float y, float side, float alpha )
 	Quad( qrVerts, x0, y1 - s, x0 + s, y1, 0, 1, 1, 0, { 0.05f, 0.05f, 0.1f, alpha } );
 }
 
+const QuizArena::Picture* QuizArena::GetPicture( const std::string& name )
+{
+	if( name.empty() )
+		return nullptr;
+	auto it = pictures.find( name );
+	if( it == pictures.end() )
+	{
+		PicEntry e;
+		e.pending = std::make_shared< Decoded >();
+		std::shared_ptr< Decoded > d = e.pending;
+		std::string path             = QuizState::MediaPath( name );
+		std::thread( [ d, path ]() {
+			std::vector< unsigned char > file;
+			if( ReadFile( path, file ) && !file.empty() )
+			{
+				int n          = 0;
+				unsigned char* px = stbi_load_from_memory( file.data(), (int)file.size(), &d->w, &d->h, &n, 4 );
+				if( px )
+				{
+					d->px.assign( px, px + (size_t)d->w * d->h * 4 );
+					stbi_image_free( px );
+					d->ok = d->w > 0 && d->h > 0 && d->w <= 8192 && d->h <= 8192;
+				}
+			}
+			d->done = true;
+		} ).detach();
+		it = pictures.emplace( name, std::move( e ) ).first;
+	}
+	PicEntry& e = it->second;
+	e.lastUse   = frameNow;
+	if( e.pending && e.pending->done )
+	{
+		if( e.pending->ok )
+		{
+			glGenTextures( 1, &e.pic.tex );
+			glBindTexture( GL_TEXTURE_2D, e.pic.tex );
+			glPixelStorei( GL_UNPACK_ALIGNMENT, 1 );
+			glTexImage2D( GL_TEXTURE_2D, 0, GL_RGBA8, e.pending->w, e.pending->h, 0, GL_RGBA, GL_UNSIGNED_BYTE, e.pending->px.data() );
+			glPixelStorei( GL_UNPACK_ALIGNMENT, 4 );
+			glGenerateMipmap( GL_TEXTURE_2D );
+			glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR );
+			glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR );
+			glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE );
+			glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE );
+			glBindTexture( GL_TEXTURE_2D, 0 );
+			e.pic.w = e.pending->w;
+			e.pic.h = e.pending->h;
+		}
+		else
+			Log( "could not read picture %s", name.c_str() );
+		e.pending.reset();
+	}
+	return e.pic.tex ? &e.pic : nullptr;
+}
+
+bool QuizArena::PictureBox( const std::string& name, float x, float y, float w, float h, float r, float alpha, bool card )
+{
+	const Picture* p = GetPicture( name );
+	if( !p || alpha <= 0.001f )
+	{
+		if( card )// placeholder while it loads
+			Rect( x, y, w, h, r, { 0, 0, 0, 0.2f * alpha } );
+		return p != nullptr;
+	}
+	float k  = std::min( w / p->w, h / p->h );
+	float pw = p->w * k, ph = p->h * k;
+	float px = x + ( w - pw ) * 0.5f, py = y + ( h - ph ) * 0.5f;
+	if( card )
+		Shadow( px, py, pw, ph, r, 30, 0.35f * alpha );
+	const float hw = pw * 0.5f * sc, hh = ph * 0.5f * sc, rad = std::min( { r * sc, hw, hh } );
+	const float cx = X( px + pw * 0.5f ), cy = Y( py + ph * 0.5f );
+	PicDraw d;
+	d.tex = p->tex;
+	// y up in output pixels: top edge (+hh) shows image row 0 -> v = 0
+	const float pts[ 6 ][ 4 ] = { { -hw, -hh, 0, 1 }, { hw, -hh, 1, 1 }, { hw, hh, 1, 0 },
+		                          { -hw, -hh, 0, 1 }, { hw, hh, 1, 0 },  { -hw, hh, 0, 0 } };
+	for( auto& q : pts )
+	{
+		float v[ kImgFloats ] = { cx + q[ 0 ], cy + q[ 1 ], q[ 0 ], q[ 1 ], q[ 2 ], q[ 3 ], 0, 0, 1, 1, 1, alpha, hw, hh, rad, 0 };
+		d.v.insert( d.v.end(), v, v + kImgFloats );
+	}
+	picDraws.push_back( std::move( d ) );
+	return true;
+}
+
 void QuizArena::Flush()
 {
 	auto draw = [ & ]( GLuint prog, GLuint va, GLuint vb, const std::vector< float >& v, int stride ) {
@@ -620,6 +722,15 @@ void QuizArena::Flush()
 		glDrawArrays( GL_TRIANGLES, 0, (GLsizei)( v.size() / stride ) );
 	};
 	draw( progRect, rectVao, rectVbo, rects, kRectFloats );
+	for( auto& pd : picDraws )
+	{
+		glActiveTexture( GL_TEXTURE0 );
+		glBindTexture( GL_TEXTURE_2D, pd.tex );
+		glUseProgram( progImage );
+		glUniform1i( glGetUniformLocation( progImage, "uTex" ), 0 );
+		draw( progImage, imgVao, imgVbo, pd.v, kImgFloats );
+	}
+	picDraws.clear();
 	if( !qrVerts.empty() && qrTex )
 	{
 		glActiveTexture( GL_TEXTURE0 );
@@ -665,8 +776,9 @@ void QuizArena::DrawLobby( const ScreenSnapshot& s, const Theme& t, float a, dou
 	QrQuad( qx + 40, qy + 40, qs - 80, a );
 	// URL under the QR
 	std::string url = s.joinUrl;
-	if( url.rfind( "http://", 0 ) == 0 )
-		url = url.substr( 7 );
+	for( const char* pre : { "http://", "https://" } )
+		if( url.rfind( pre, 0 ) == 0 )
+			url = url.substr( std::strlen( pre ) );
 	if( !url.empty() && url.back() == '/' )
 		url.pop_back();
 	Rect( qx, qy + qs + 30, qs, 92, 46, WithA( t.cardStrong, a ) );
@@ -730,59 +842,101 @@ void QuizArena::DrawLobby( const ScreenSnapshot& s, const Theme& t, float a, dou
 	}
 }
 
-void QuizArena::DrawQuestion( const ScreenSnapshot& s, const Theme& t, float a, double now, float dt )
+static std::string ShortUrl( std::string url )
 {
-	const float ts    = values[ P_TEXT_SIZE ];
-	const float slide = ( 1 - a ) * 30;
-	RGBA accent       = Hsv( values[ P_ACCENT ], values[ P_ACCENT_SAT ], values[ P_ACCENT_BRI ] );
-	const Question& q = s.q;
-	const int n       = q.OptionCount();
-	const bool revealed = s.status == QS_REVEALED;
-	const bool qrOn     = values[ P_QR_CORNER ] > 0.5f && s.status != QS_REVEALED;
-	const int live      = Opt( P_LIVE_RESULTS );
-	const bool showRes  = live == LIVE_ALWAYS || ( live == LIVE_CLOSED && s.status >= QS_CLOSED ) || ( live <= LIVE_REVEAL && revealed );
-	const float rk      = revealAt >= 0 ? EaseOut( (float)( now - revealAt ) / 0.6f ) : 0.0f;
+	if( url.rfind( "http://", 0 ) == 0 )
+		url = url.substr( 7 );
+	else if( url.rfind( "https://", 0 ) == 0 )
+		url = url.substr( 8 );
+	if( !url.empty() && url.back() == '/' )
+		url.pop_back();
+	return url;
+}
 
-	// header: question number, answered count, timer
-	const float L = 120, R = 1800, top = 64 + slide;
+static std::string Clock( double secs )
+{
+	int s = (int)std::floor( std::max( 0.0, secs ) );
+	char b[ 32 ];
+	std::snprintf( b, sizeof( b ), "%d:%02d", s / 60, s % 60 );
+	return b;
+}
+
+// question number, status, answered count, timer / stopwatch, timer bar
+void QuizArena::DrawHeader( const ScreenSnapshot& s, const Theme& t, float a, float top, bool showUrl )
+{
+	const float ts      = values[ P_TEXT_SIZE ];
+	RGBA accent         = Hsv( values[ P_ACCENT ], values[ P_ACCENT_SAT ], values[ P_ACCENT_BRI ] );
+	const Question& q   = s.q;
+	const bool revealed = s.status == QS_REVEALED;
+	const float L = 120, R = 1800;
 	std::string num = Fmt( TR( "QUESTION %d / %d", "PERGUNTA %d / %d" ), s.qIndex + 1, s.qCount );
 	float nw        = Measure( F_BOLD, num ) * 28 * ts + 56;
 	Rect( L, top, nw, 58 * ts, 29 * ts, WithA( accent, a ) );
 	Text( F_BOLD, num, L + nw * 0.5f, top + 40 * ts, 28 * ts, 0.5f, WithA( { 1, 1, 1, 1 }, a ) );
+	if( showUrl && !s.joinUrl.empty() )
+		Text( F_REG, std::string( TR( "Join: ", "Entre em: " ) ) + ShortUrl( s.joinUrl ), L + nw + 24, top + 40 * ts, 28 * ts, 0,
+		      WithA( t.dim, a ), 700 );
 
 	std::string status;
 	if( revealed )
-		status = q.correct >= 0 ? TR( "Correct answer", "Resposta certa" ) : TR( "Results", "Resultados" );
+		status = q.type == QT_TEXT ? TR( "Picked answers", "Respostas escolhidas" )
+		         : q.correct >= 0  ? TR( "Correct answer", "Resposta certa" )
+		                           : TR( "Results", "Resultados" );
 	else if( s.status == QS_CLOSED )
 		status = TR( "Voting closed", "Votação fechada" );
 	else if( s.status == QS_IDLE )
 		status = TR( "Get ready…", "Preparem-se…" );
 	float right = R;
+	auto pill   = [ & ]( const std::string& txt, bool urgent ) {
+        float tw = std::max( 120.0f, Measure( F_BOLD, txt ) * 44 * ts + 60 );
+        RGBA tc  = urgent ? RGBA{ 0.94f, 0.27f, 0.27f, 1 } : t.cardStrong;
+        Rect( right - tw, top - 6, tw, 70 * ts, 35 * ts, WithA( tc, a ) );
+        Text( F_BOLD, txt, right - tw * 0.5f, top + 46 * ts, 44 * ts, 0.5f, WithA( urgent ? RGBA{ 1, 1, 1, 1 } : t.text, a ) );
+        right -= tw + 24;
+	};
 	if( s.timeLeft >= 0 && !revealed )
 	{
-		int secs    = (int)std::ceil( s.timeLeft );
-		bool urgent = s.status == QS_OPEN && secs <= 5;
-		std::string ts_ = std::to_string( secs );
-		float tw        = std::max( 120.0f, Measure( F_BOLD, ts_ ) * 44 * ts + 60 );
-		RGBA tc         = urgent ? RGBA{ 0.94f, 0.27f, 0.27f, 1 } : t.cardStrong;
-		Rect( right - tw, top - 6, tw, 70 * ts, 35 * ts, WithA( tc, a ) );
-		Text( F_BOLD, ts_, right - tw * 0.5f, top + 46 * ts, 44 * ts, 0.5f, WithA( urgent ? RGBA{ 1, 1, 1, 1 } : t.text, a ) );
-		right -= tw + 24;
+		int secs = (int)std::ceil( s.timeLeft );
+		pill( std::to_string( secs ), s.status == QS_OPEN && secs <= 5 );
 	}
-	std::string ans = Fmt( TR( "%d of %d answered", "%d de %d responderam" ), s.answered, s.participants );
+	else if( s.stopwatch && !revealed && s.status != QS_IDLE )
+		pill( Clock( s.elapsed ), false );
+	std::string ans = q.type == QT_TEXT ? Fmt( TR( "%d answers", "%d respostas" ), s.answered )
+	                                    : Fmt( TR( "%d of %d answered", "%d de %d responderam" ), s.answered, s.participants );
 	Text( F_REG, status.empty() ? ans : status + "  \xC2\xB7  " + ans, right, top + 42 * ts, 30 * ts, 1, WithA( t.dim, a ) );
 
-	// timer bar
 	if( s.timeTotal > 0 && !revealed )
 	{
 		float f = Clamp01( (float)( s.timeLeft / s.timeTotal ) );
 		Rect( L, top + 92 * ts, R - L, 10, 5, WithA( t.card, a ) );
 		Rect( L, top + 92 * ts, ( R - L ) * f, 10, 5, WithA( accent, a ) );
 	}
+}
+
+void QuizArena::DrawQuestion( const ScreenSnapshot& s, const Theme& t, float a, double now, float dt )
+{
+	if( s.q.type == QT_TEXT )
+	{
+		DrawTextQuestion( s, t, a, now );
+		return;
+	}
+	const float ts      = values[ P_TEXT_SIZE ];
+	const float slide   = ( 1 - a ) * 30;
+	const Question& q   = s.q;
+	const int n         = q.OptionCount();
+	const bool revealed = s.status == QS_REVEALED;
+	const bool hasImg   = !q.image.empty();
+	const bool qrOn     = values[ P_QR_CORNER ] > 0.5f && !revealed && !hasImg;
+	const int live      = Opt( P_LIVE_RESULTS );
+	const bool showRes  = live == LIVE_ALWAYS || ( live == LIVE_CLOSED && s.status >= QS_CLOSED ) || ( live <= LIVE_REVEAL && revealed );
+	const float rk      = revealAt >= 0 ? EaseOut( (float)( now - revealAt ) / 0.6f ) : 0.0f;
+
+	const float L = 120, R = 1800, top = 64 + slide;
+	DrawHeader( s, t, a, top, hasImg && values[ P_QR_CORNER ] > 0.5f );
 
 	// question text
 	const float qTop  = top + 130 * ts;
-	const float optW  = qrOn ? 1340 : R - L;
+	const float optW  = hasImg ? 980 : qrOn ? 1340 : R - L;
 	const float rowsH = n == 3 ? 3 * 132 * ts + 2 * 22 : 2 * 150 * ts + 26;
 	const float optY  = 1080 - 70 - rowsH;
 	{
@@ -792,6 +946,8 @@ void QuizArena::DrawQuestion( const ScreenSnapshot& s, const Theme& t, float a, 
 		FitText( F_BOLD, q.text, L, qTop + std::max( 0.0f, ( boxH - h ) * 0.45f ), R - L, boxH, 80 * ts, 40, 3, 0, WithA( t.text, a ),
 		         1.12f );
 	}
+	if( hasImg )
+		PictureBox( q.image, L + optW + 40, optY + slide, R - L - optW - 40, rowsH, 28, a );
 
 	// options
 	int sum = 0;
@@ -818,20 +974,17 @@ void QuizArena::DrawQuestion( const ScreenSnapshot& s, const Theme& t, float a, 
 				Shadow( L, y, optW, rowH, 30, 24, t.shadow.a * ra );
 			Rect( L, y, optW, rowH, 30, WithA( t.card, ra ) );
 		}
-		// result bar
 		if( bars[ k ] > 0.002f )
 			Rect( L, y, std::max( rowH, optW * bars[ k ] ), rowH, 30, WithA( ok ? RGBA{ 1, 1, 1, 0.22f } : WithA( col, 0.38f ), ra ) );
-		// letter badge
 		const float bs = rowH - 32;
 		Rect( L + 16, y + 16, bs, bs, 22 * ts, WithA( ok ? RGBA{ 1, 1, 1, 1 } : col, ra ) );
 		Text( F_BOLD, kLetters[ k ], L + 16 + bs * 0.5f, y + 16 + bs * 0.5f + 22 * ts, 62 * ts, 0.5f,
 		      WithA( ok ? kGreen : RGBA{ 1, 1, 1, 1 }, ra ) );
-		// numbers
-		float numW = 0;
+		float numW   = 0;
 		const int nm = Opt( P_NUMBERS );
 		if( showRes && nm != NUM_NONE )
 		{
-			int pct = sum ? (int)std::lround( 100.0 * s.counts[ k ] / sum ) : 0;
+			int pct         = sum ? (int)std::lround( 100.0 * s.counts[ k ] / sum ) : 0;
 			std::string big = nm == NUM_VOTES ? std::to_string( s.counts[ k ] ) : std::to_string( pct ) + "%";
 			RGBA tc         = ok ? RGBA{ 1, 1, 1, 1 } : t.text;
 			numW            = Text( F_BOLD, big, L + optW - 34, y + rowH * 0.5f + 20 * ts, 56 * ts, 1, WithA( tc, ra ) );
@@ -840,7 +993,7 @@ void QuizArena::DrawQuestion( const ScreenSnapshot& s, const Theme& t, float a, 
 				                   y + rowH * 0.5f + 16 * ts, 34 * ts, 1, WithA( ok ? RGBA{ 1, 1, 1, 0.85f } : t.dim, ra ) );
 			numW += 30;
 		}
-		if( ok && q.correct >= 0 )
+		if( ok && q.correct >= 0 && !hasImg )
 		{
 			const char* lbl = TR( "CORRECT", "CERTA" );
 			float lw        = Measure( F_BOLD, lbl ) * 26 * ts + 40;
@@ -854,19 +1007,121 @@ void QuizArena::DrawQuestion( const ScreenSnapshot& s, const Theme& t, float a, 
 		      L + optW - 34 - numW - tx );
 	}
 
-	// small QR in the corner (latecomers)
 	if( qrOn )
 	{
 		const float qs = 300, qx = R - qs, qy = optY + ( rowsH - qs - 56 ) * 0.5f;
 		Rect( qx, qy, qs, qs, 26, { 1, 1, 1, a } );
 		QrQuad( qx + 22, qy + 22, qs - 44, a );
-		std::string url = s.joinUrl;
-		if( url.rfind( "http://", 0 ) == 0 )
-			url = url.substr( 7 );
-		if( !url.empty() && url.back() == '/' )
-			url.pop_back();
-		Text( F_BOLD, url, qx + qs * 0.5f, qy + qs + 44, 28, 0.5f, WithA( t.dim, a ), qs + 60 );
+		Text( F_BOLD, ShortUrl( s.joinUrl ), qx + qs * 0.5f, qy + qs + 44, 28, 0.5f, WithA( t.dim, a ), qs + 60 );
 	}
+}
+
+// Written answers ("describe this photo"): question + picture while answering, then the answers the host picked
+void QuizArena::DrawTextQuestion( const ScreenSnapshot& s, const Theme& t, float a, double now )
+{
+	const float ts      = values[ P_TEXT_SIZE ];
+	const float slide   = ( 1 - a ) * 30;
+	RGBA accent         = Hsv( values[ P_ACCENT ], values[ P_ACCENT_SAT ], values[ P_ACCENT_BRI ] );
+	const Question& q   = s.q;
+	const bool revealed = s.status == QS_REVEALED;
+	const bool hasImg   = !q.image.empty();
+	const bool qrOn     = values[ P_QR_CORNER ] > 0.5f;
+	const float L = 120, R = 1800, top = 64 + slide;
+	DrawHeader( s, t, a, top, false );
+	const float bodyTop = top + 130 * ts, bodyBot = 1010;
+
+	if( !revealed || s.picked.empty() )
+	{
+		// answering: picture left, question + counter right (or centred without a picture)
+		float colX = L, colW = R - L;
+		if( hasImg )
+		{
+			PictureBox( q.image, L, bodyTop + slide, 1000, bodyBot - bodyTop, 30, a );
+			colX = L + 1000 + 60;
+			colW = R - colX;
+		}
+		const float align = hasImg ? 0.0f : 0.5f;
+		float y           = bodyTop + 10;
+		y += FitText( F_BOLD, q.text, colX, y, colW, hasImg ? 360 : 300, ( hasImg ? 64 : 84 ) * ts, 36, hasImg ? 5 : 3, align,
+		              WithA( t.text, a ), 1.12f );
+		y += 24;
+		std::string hint = revealed ? TR( "The host is picking the best answers…", "O apresentador está a escolher as melhores respostas…" )
+		                            : TR( "Type your answer on your phone", "Escreva a sua resposta no telemóvel" );
+		y += FitText( F_REG, hint, colX, y, colW, 120, 38 * ts, 24, 2, align, WithA( t.dim, a ), 1.2f );
+		// answer counter
+		std::string cnt = std::to_string( s.answered );
+		float cy        = std::max( y + 150 * ts, hasImg ? 640.0f : 700.0f );
+		if( hasImg )
+		{
+			float cw = Text( F_BOLD, cnt, colX, cy, 130 * ts, 0, WithA( accent, a ) );
+			Text( F_REG, s.answered == 1 ? TR( "answer", "resposta" ) : TR( "answers", "respostas" ), colX + cw + 20, cy, 44 * ts, 0,
+			      WithA( t.dim, a ) );
+		}
+		else
+		{
+			std::string lbl = s.answered == 1 ? TR( "answer", "resposta" ) : TR( "answers", "respostas" );
+			float cw = Measure( F_BOLD, cnt ) * 130 * ts, lw = Measure( F_REG, lbl ) * 44 * ts;
+			float x0 = 960 - ( cw + 20 + lw ) * 0.5f;
+			Text( F_BOLD, cnt, x0, cy, 130 * ts, 0, WithA( accent, a ) );
+			Text( F_REG, lbl, x0 + cw + 20, cy, 44 * ts, 0, WithA( t.dim, a ) );
+		}
+		if( qrOn && !revealed )
+		{
+			const float qs = 230;
+			float qx = hasImg ? colX : R - qs, qy = bodyBot - qs - 40;
+			Rect( qx, qy, qs, qs, 22, { 1, 1, 1, a } );
+			QrQuad( qx + 18, qy + 18, qs - 36, a );
+			Text( F_BOLD, ShortUrl( s.joinUrl ), hasImg ? qx + qs + 24 : qx + qs * 0.5f, hasImg ? qy + qs * 0.5f + 12 : qy + qs + 34, 28,
+			      hasImg ? 0.0f : 0.5f, WithA( t.dim, a ), hasImg ? colW - qs - 30 : qs + 60 );
+		}
+		return;
+	}
+
+	// revealed: cards with the picked answers (pages of 4 / 6, every 8 s)
+	float gx = L, gw = R - L, gy = bodyTop, gh = bodyBot - bodyTop;
+	int cols = 2, rows = 3;
+	if( hasImg )
+	{
+		PictureBox( q.image, L, bodyTop + slide, 620, gh, 28, a );
+		gx   = L + 620 + 50;
+		gw   = R - gx;
+		cols = 1;
+		rows = 4;
+	}
+	else
+	{
+		float h = FitText( F_BOLD, q.text, L, gy, gw, 120, 52 * ts, 32, 2, 0, WithA( t.text, a ), 1.1f );
+		gy += h + 30;
+		gh = bodyBot - gy;
+	}
+	const int per   = cols * rows;
+	const int pages = ( (int)s.picked.size() + per - 1 ) / per;
+	const double since = revealAt >= 0 ? now - revealAt : 0.0;
+	const int page  = pages > 1 ? (int)( since / 8.0 ) % pages : 0;
+	const double pageT = pages > 1 ? std::fmod( since, 8.0 ) : since;
+	const int first = page * per, count = std::min( per, (int)s.picked.size() - first );
+	const int usedRows = std::min( rows, ( count + cols - 1 ) / cols );
+	const float gap = 22;
+	const float ch  = std::min( 230.0f, ( gh - ( rows - 1 ) * gap ) / rows );
+	const float cw  = ( gw - ( cols - 1 ) * gap ) / cols;
+	const float oy  = gy + std::max( 0.0f, ( gh - usedRows * ch - ( usedRows - 1 ) * gap ) * 0.4f );
+	for( int i = 0; i < count; ++i )
+	{
+		const auto& p = s.picked[ first + i ];
+		float k       = EaseOut( (float)( pageT - 0.09 * i ) / 0.45f );
+		float ca      = a * k;
+		float x       = gx + ( i % cols ) * ( cw + gap );
+		float y       = oy + ( i / cols ) * ( ch + gap ) + ( 1 - k ) * 30 + slide;
+		Shadow( x, y, cw, ch, 26, 22, t.shadow.a * ca );
+		Rect( x, y, cw, ch, 26, WithA( t.cardStrong, ca ) );
+		Rect( x, y + 22, 8, ch - 44, 4, WithA( accent, ca ) );
+		float nameH = 46 * ts;
+		FitText( F_BOLD, p.text, x + 40, y + 24, cw - 70, ch - 48 - nameH, 46 * ts, 22, 4, 0, WithA( t.text, ca ), 1.16f );
+		Text( F_REG, std::string( "\xE2\x80\x94 " ) + p.name, x + 40, y + ch - 26, 30 * ts, 0, WithA( t.dim, ca ), cw - 70 );
+	}
+	if( pages > 1 )
+		for( int i = 0; i < pages; ++i )
+			Rect( gx + gw * 0.5f - pages * 14 + i * 28, bodyBot + 30, 14, 14, 7, WithA( i == page ? accent : t.card, a ) );
 }
 
 void QuizArena::DrawLeaderboard( const ScreenSnapshot& s, const Theme& t, float a, double now )
@@ -944,6 +1199,7 @@ FFResult QuizArena::ProcessOpenGL( ProcessOpenGLStruct* pGL )
 	const double now = FrameClock();
 	const float dt   = lastFrame < 0 ? 0.0f : (float)std::min( 0.25, now - lastFrame );
 	lastFrame        = now;
+	frameNow         = now;
 	PushConfig();
 	UpdateFonts();
 

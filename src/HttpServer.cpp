@@ -2,6 +2,7 @@
 #include "Platform.h"
 #include "QrMatrix.h"
 #include "QuizState.h"
+#include "Tunnel.h"
 #include "WebAssets.h"
 #include <nlohmann/json.hpp>
 #include <algorithm>
@@ -351,7 +352,7 @@ void HandleConnection( sock_t s, bool local )
 	}
 	size_t len = (size_t)std::max( 0L, std::atol( req.Header( "Content-Length" ).c_str() ) );
 	HttpResponse res;
-	if( len > 4 * 1024 * 1024 )
+	if( len > 24 * 1024 * 1024 )
 	{
 		res.status = 413;
 		res.body   = "{\"error\":\"too large\"}";
@@ -386,7 +387,12 @@ void HandleConnection( sock_t s, bool local )
 	std::string out = "HTTP/1.1 " + std::to_string( res.status ) + " " + StatusText( res.status ) + "\r\n";
 	if( res.status != 204 )
 		out += "Content-Type: " + res.type + "\r\nContent-Length: " + std::to_string( res.body.size() ) + "\r\n";
-	out += "Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n";
+	bool cacheSet = false;
+	for( auto& h : res.headers )
+		cacheSet |= h.first == "Cache-Control";
+	if( !cacheSet )
+		out += "Cache-Control: no-store\r\n";
+	out += "X-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n";
 	for( auto& h : res.headers )
 		out += h.first + ": " + h.second + "\r\n";
 	out += "\r\n";
@@ -550,12 +556,25 @@ void ServiceLoop()
 			                                                                                     : ips[ 0 ];
 			std::string portPart = cfg.port == 80 ? "" : ":" + std::to_string( cfg.port );
 			std::string join     = cfg.publicUrl.empty() ? "http://" + ip + portPart + "/" : cfg.publicUrl;
+			TunnelInfo ti        = TunnelStatus();
+			if( cfg.publicUrl.empty() && ti.state == 3 && !ti.url.empty() )
+				join = ti.url + "/";
+			Quiz().SetTunnel( ti );
 			Quiz().SetUrls( join, "http://127.0.0.1" + portPart + "/admin", ips, cfg.port, !cfg.pin.empty(), S.error );
+		}
+		{
+			// the public link follows the panel switch (remembered in tunnel.txt) and the port
+			static int lastTunnelState = -1;
+			TunnelUpdate( TunnelWanted(), cfg.port );
+			int ts = TunnelStatus().state;
+			if( ts != lastTunnelState )
+				lastUrls = -100, lastTunnelState = ts;
 		}
 		Quiz().Tick();
 		Quiz().FlushIfNeeded();
 		std::this_thread::sleep_for( std::chrono::milliseconds( 100 ) );
 	}
+	TunnelUpdate( false, 0 );
 	StopServer( S );
 	Quiz().FlushIfNeeded( true );
 }
@@ -686,7 +705,10 @@ static bool AdminAllowed( const HttpRequest& req, const std::string& pin, int& s
 			return false;
 		}
 	}
-	if( req.remoteLocal && HostIsSafe( req.Header( "Host" ) ) )
+	// requests that come through the public link (Cloudflare tunnel) are never "this computer"
+	const bool viaTunnel = !req.Header( "Cf-Ray" ).empty() || !req.Header( "Cf-Connecting-Ip" ).empty() ||
+	                       !req.Header( "X-Forwarded-For" ).empty();
+	if( req.remoteLocal && !viaTunnel && HostIsSafe( req.Header( "Host" ) ) )
 		return true;
 	if( pin.empty() )
 	{
@@ -728,6 +750,18 @@ HttpResponse HandleRequest( const HttpRequest& req, const std::string& pin )
 		r.body = QrSvg( Quiz().JoinUrl() );
 		return r;
 	}
+	if( get && p.rfind( "/media/", 0 ) == 0 )
+	{
+		std::string n = p.substr( 7 ), data;
+		std::ifstream f( std::filesystem::u8path( QuizState::MediaPath( n ) ), std::ios::binary );
+		if( !QuizState::ValidMediaName( n ) || !f )
+			return Error( "not found", 404 );
+		HttpResponse r;
+		r.type = n.substr( 17 ) == "png" ? "image/png" : "image/jpeg";
+		r.body.assign( std::istreambuf_iterator< char >( f ), std::istreambuf_iterator< char >() );
+		r.headers.emplace_back( "Cache-Control", "public, max-age=31536000, immutable" );// name = content hash
+		return r;
+	}
 	if( get && p == "/favicon.ico" )
 	{
 		HttpResponse r;
@@ -766,7 +800,9 @@ HttpResponse HandleRequest( const HttpRequest& req, const std::string& pin )
 		if( !j.is_object() )
 			return Error( "json" );
 		std::string err;
-		if( !Quiz().Answer( j.value( "t", std::string() ), j.value( "q", -1 ), j.value( "opt", -1 ), err ) )
+		bool ok = j.contains( "text" ) ? Quiz().AnswerText( j.value( "t", std::string() ), j.value( "q", -1 ), j.value( "text", std::string() ), err )
+		                               : Quiz().Answer( j.value( "t", std::string() ), j.value( "q", -1 ), j.value( "opt", -1 ), err );
+		if( !ok )
 			return Error( err, 409 );
 		return Json( { { "ok", true } } );
 	}
@@ -798,9 +834,16 @@ HttpResponse HandleRequest( const HttpRequest& req, const std::string& pin )
 		if( get && sub == "export.json" )
 		{
 			HttpResponse r;
-			r.body = Quiz().QuizJson();
+			r.body = Quiz().ExportJson();
 			r.headers.emplace_back( "Content-Disposition", "attachment; filename=\"quiz.json\"" );
 			return r;
+		}
+		if( post && sub == "upload" )
+		{
+			std::string err, name = QuizState::SaveMedia( req.body, err );
+			if( name.empty() )
+				return Error( err );
+			return Json( { { "ok", true }, { "name", name } } );
 		}
 		if( post && sub == "quiz" )
 		{
@@ -844,6 +887,10 @@ HttpResponse HandleRequest( const HttpRequest& req, const std::string& pin )
 				Q.ResetAll();
 			else if( a == "kick" )
 				Q.Kick( j.value( "token", std::string() ) );
+			else if( a == "pick" )
+				Q.Pick( j.value( "q", -1 ), j.value( "token", std::string() ), j.value( "on", true ) );
+			else if( a == "tunnel" )
+				TunnelSetWanted( j.value( "on", false ) );
 			else if( a == "ip" )
 			{
 				std::string ip = j.value( "ip", std::string() );

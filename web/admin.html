@@ -94,6 +94,20 @@ td.num{font-variant-numeric:tabular-nums;text-align:right}
 .lock.on{display:flex}
 .lock .box{width:340px}
 .empty{color:var(--dim);text-align:center;padding:30px}
+.qimgrow{display:flex;align-items:center;gap:10px;margin-top:10px;flex-wrap:wrap}
+.thumb{height:64px;max-width:140px;border-radius:8px;object-fit:cover;border:1px solid var(--line);background:#000}
+.hint{color:var(--dim);font-size:13px;margin-top:10px;padding:10px 12px;border:1px dashed var(--line);border-radius:10px}
+.texts{display:flex;flex-direction:column;gap:6px;max-height:420px;overflow:auto}
+.ta{display:flex;gap:10px;align-items:flex-start;padding:9px 10px;border-radius:10px;background:var(--panel2);border:1px solid transparent}
+.ta.on{border-color:var(--warn);background:rgba(245,158,11,.1)}
+.ta .tx{flex:1;word-break:break-word}
+.ta .nm{color:var(--dim);font-size:12px;margin-top:3px}
+.star{border:0;background:none;font-size:22px;cursor:pointer;line-height:1;color:var(--dim);padding:0 2px}
+.ta.on .star{color:var(--warn)}
+.pvimg{max-width:100%;max-height:140px;border-radius:10px;display:block;margin:0 0 10px}
+.tun{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.tun .st{font-size:13px;color:var(--dim);margin-top:6px;word-break:break-all}
+.tun .st.ok{color:var(--ok)}.tun .st.err{color:#fca5a5}
 .warnbox{background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.45);border-radius:12px;padding:10px 12px;margin-bottom:12px;display:none}
 </style>
 </head>
@@ -130,6 +144,11 @@ td.num{font-variant-numeric:tabular-nums;text-align:right}
     </div>
    </div>
   </div>
+  <div class="box" id="textsBox" style="display:none">
+   <h2><span data-i="writtenAnswers"></span> <span class="pill" id="textsCount"></span></h2>
+   <div class="small" data-i="pickHelp" style="margin:-4px 0 10px"></div>
+   <div class="texts" id="texts"></div>
+  </div>
   <div class="box">
    <h2 data-i="joinTitle"></h2>
    <div class="join">
@@ -141,6 +160,11 @@ td.num{font-variant-numeric:tabular-nums;text-align:right}
      <select id="ipSel"></select>
      <div class="row" style="margin-top:8px"><a class="btn" id="openPlay" target="_blank" data-i="openPlay"></a></div>
     </div>
+   </div>
+   <div class="tun">
+    <div class="row" style="margin:0"><button class="btn" id="tunBtn"></button></div>
+    <div class="small" data-i="tunHelp"></div>
+    <div class="st" id="tunSt"></div>
    </div>
   </div>
  </div>
@@ -176,13 +200,17 @@ td.num{font-variant-numeric:tabular-nums;text-align:right}
     <div class="set"><span data-i="autoReveal"></span><input type="checkbox" id="sAutoReveal"></div>
     <div class="set"><span data-i="speed"></span><input type="checkbox" id="sSpeed"></div>
     <div class="set"><span data-i="basePoints"></span><input type="number" id="sPoints" min="0" max="100000" step="100"></div>
+    <div class="set"><span data-i="pickPoints"></span><input type="number" id="sPick" min="0" max="100000" step="100"></div>
+    <div class="set"><span data-i="stopwatch"></span><input type="checkbox" id="sWatch"></div>
+    <div class="set"><span data-i="soundPhones"></span><input type="checkbox" id="sSndP"></div>
+    <div class="set"><span data-i="soundPanel"></span><input type="checkbox" id="sSndA"></div>
    </div>
    <div class="box">
     <h2 data-i="files"></h2>
     <div class="row"><select id="fileSel" style="flex:1"></select><button class="btn" id="fOpen" data-i="open"></button><button class="btn bad icon" id="fDel" title="">🗑</button></div>
     <div class="row"><button class="btn" id="fNew" data-i="newQuiz"></button><button class="btn" id="fSaveAs" data-i="saveAs"></button>
      <button class="btn" id="fImport" data-i="import"></button><a class="btn" id="fExport" data-i="export"></a>
-     <input type="file" id="fileIn" accept=".json,application/json" hidden></div>
+     <input type="file" id="fileIn" accept=".json,application/json" hidden><input type="file" id="imgIn" accept="image/*" hidden></div>
     <div class="small" id="dataDir"></div>
    </div>
   </div>
@@ -192,8 +220,8 @@ td.num{font-variant-numeric:tabular-nums;text-align:right}
  <form id="pinForm"><input type="password" id="pin" autocomplete="current-password"><button class="btn pri big" style="width:100%;margin-top:10px" data-i="enter"></button></form></div></div>
 <div class="toast" id="toast"></div>
 <script>
-const T={pt:{panel:"Painel de controlo",people:"Participantes",quizFile:"Quiz",onScreen:"No ecrã",back:"Voltar",advance:"Avançar",reveal:"Revelar resposta",nextQ:"Pergunta seguinte",lobby:"Entrada (QR)",leaderboard:"Classificação",hide:"Esconder",open_:"Abrir votação",close_:"Fechar votação",joinTitle:"Entrada dos participantes",joinAt:"Os participantes entram em:",network:"Rede usada no código QR",openPlay:"Abrir página do participante",questions:"Perguntas",participants:"Participantes",settings:"Definições",quizTitle:"Título do quiz",addQ:"Adicionar pergunta",qPh:"Escreve a pergunta…",optPh:"Opção {l}",optC:"Opção C (opcional)",time:"Tempo",noLimit:"Sem limite",poll:"Sondagem (sem resposta certa)",showQ:"Mostrar no ecrã",dup:"Duplicar",del:"Apagar",up:"Subir",down:"Descer",s0:"Por iniciar",s1:"Votação aberta",s2:"Votação fechada",s3:"Resposta revelada",scrlobby:"Entrada",scrquestion:"Pergunta",scrleaderboard:"Classificação",scrhidden:"Escondido",votes:"{a} de {p} responderam",left:"{s}s restantes",name:"Nome",points:"Pontos",correctN:"Certas",answersN:"Respostas",kick:"Remover",exportCsv:"Exportar resultados (CSV)",resetAnswers:"Repor respostas",resetAll:"Remover todos os participantes",confirmResetA:"Apagar todas as respostas e pontos? Os participantes mantêm-se.",confirmResetP:"Remover todos os participantes e respostas?",confirmDel:"Apagar esta pergunta?",confirmKick:"Remover {n}?",game:"Jogo",autoOpen:"Abrir a votação ao mostrar a pergunta",autoReveal:"Revelar a resposta quando o tempo acaba",speed:"Bónus de rapidez (respostas rápidas valem mais)",basePoints:"Pontos por resposta certa",files:"Ficheiros de quiz",open:"Abrir",newQuiz:"Novo quiz",saveAs:"Guardar como…",import:"Importar JSON",export:"Exportar JSON",askName:"Nome do ficheiro do quiz:",confirmOpen:"Abrir outro quiz? O atual fica guardado.",confirmFileDel:"Apagar o ficheiro \"{n}\"?",saved:"Guardado",connected:"Ligado",offline:"Sem ligação",pinTitle:"PIN do painel",pinMsg:"Introduz o PIN definido no plugin (parâmetro \"PIN do painel\").",localOnly:"O painel só abre neste computador. Para o usar noutro dispositivo, define um PIN no plugin (parâmetro \"PIN do painel\").",blocked:"Demasiadas tentativas. Espera um minuto.",enter:"Entrar",dataDir:"Pasta: {d}",noQuestions:"Ainda não há perguntas.",emptyPeople:"Ainda ninguém entrou. Mostra o código QR no ecrã.",lobbyPrev:"Código QR e lista de participantes",lbPrev:"Top {n}",hiddenPrev:"Nada no ecrã",correct:"certa",waitingFirst:"Pronto para começar"},
-en:{panel:"Control panel",people:"Players",quizFile:"Quiz",onScreen:"On screen",back:"Back",advance:"Advance",reveal:"Reveal answer",nextQ:"Next question",lobby:"Lobby (QR)",leaderboard:"Leaderboard",hide:"Hide",open_:"Open voting",close_:"Close voting",joinTitle:"Players join",joinAt:"Players join at:",network:"Network used in the QR code",openPlay:"Open player page",questions:"Questions",participants:"Players",settings:"Settings",quizTitle:"Quiz title",addQ:"Add question",qPh:"Type the question…",optPh:"Option {l}",optC:"Option C (optional)",time:"Time",noLimit:"No limit",poll:"Poll (no correct answer)",showQ:"Show on screen",dup:"Duplicate",del:"Delete",up:"Move up",down:"Move down",s0:"Not started",s1:"Voting open",s2:"Voting closed",s3:"Answer revealed",scrlobby:"Lobby",scrquestion:"Question",scrleaderboard:"Leaderboard",scrhidden:"Hidden",votes:"{a} of {p} answered",left:"{s}s left",name:"Name",points:"Points",correctN:"Correct",answersN:"Answers",kick:"Remove",exportCsv:"Export results (CSV)",resetAnswers:"Reset answers",resetAll:"Remove all players",confirmResetA:"Delete all answers and points? Players stay.",confirmResetP:"Remove all players and answers?",confirmDel:"Delete this question?",confirmKick:"Remove {n}?",game:"Game",autoOpen:"Open voting when a question is shown",autoReveal:"Reveal the answer when time is up",speed:"Speed bonus (fast answers score more)",basePoints:"Points per correct answer",files:"Quiz files",open:"Open",newQuiz:"New quiz",saveAs:"Save as…",import:"Import JSON",export:"Export JSON",askName:"Quiz file name:",confirmOpen:"Open another quiz? The current one stays saved.",confirmFileDel:"Delete the file \"{n}\"?",saved:"Saved",connected:"Connected",offline:"Offline",pinTitle:"Panel PIN",pinMsg:"Enter the PIN set in the plugin (\"Panel PIN\" parameter).",localOnly:"The panel only opens on this computer. To use it on another device, set a PIN in the plugin (\"Panel PIN\" parameter).",blocked:"Too many attempts. Wait a minute.",enter:"Enter",dataDir:"Folder: {d}",noQuestions:"No questions yet.",emptyPeople:"Nobody has joined yet. Show the QR code on screen.",lobbyPrev:"QR code and player list",lbPrev:"Top {n}",hiddenPrev:"Nothing on screen",correct:"correct",waitingFirst:"Ready to start"}};
+const T={pt:{panel:"Painel de controlo",people:"Participantes",quizFile:"Quiz",onScreen:"No ecrã",back:"Voltar",advance:"Avançar",reveal:"Revelar resposta",nextQ:"Pergunta seguinte",lobby:"Entrada (QR)",leaderboard:"Classificação",hide:"Esconder",open_:"Abrir votação",close_:"Fechar votação",joinTitle:"Entrada dos participantes",joinAt:"Os participantes entram em:",network:"Rede usada no código QR",openPlay:"Abrir página do participante",questions:"Perguntas",participants:"Participantes",settings:"Definições",quizTitle:"Título do quiz",addQ:"Adicionar pergunta",qPh:"Escreve a pergunta…",optPh:"Opção {l}",optC:"Opção C (opcional)",time:"Tempo",noLimit:"Sem limite",poll:"Sondagem (sem resposta certa)",showQ:"Mostrar no ecrã",dup:"Duplicar",del:"Apagar",up:"Subir",down:"Descer",s0:"Por iniciar",s1:"Votação aberta",s2:"Votação fechada",s3:"Resposta revelada",scrlobby:"Entrada",scrquestion:"Pergunta",scrleaderboard:"Classificação",scrhidden:"Escondido",votes:"{a} de {p} responderam",left:"{s}s restantes",name:"Nome",points:"Pontos",correctN:"Certas",answersN:"Respostas",kick:"Remover",exportCsv:"Exportar resultados (CSV)",resetAnswers:"Repor respostas",resetAll:"Remover todos os participantes",confirmResetA:"Apagar todas as respostas e pontos? Os participantes mantêm-se.",confirmResetP:"Remover todos os participantes e respostas?",confirmDel:"Apagar esta pergunta?",confirmKick:"Remover {n}?",game:"Jogo",autoOpen:"Abrir a votação ao mostrar a pergunta",autoReveal:"Revelar a resposta quando o tempo acaba",speed:"Bónus de rapidez (respostas rápidas valem mais)",basePoints:"Pontos por resposta certa",files:"Ficheiros de quiz",open:"Abrir",newQuiz:"Novo quiz",saveAs:"Guardar como…",import:"Importar JSON",export:"Exportar JSON",askName:"Nome do ficheiro do quiz:",confirmOpen:"Abrir outro quiz? O atual fica guardado.",confirmFileDel:"Apagar o ficheiro \"{n}\"?",saved:"Guardado",connected:"Ligado",offline:"Sem ligação",pinTitle:"PIN do painel",pinMsg:"Introduz o PIN definido no plugin (parâmetro \"PIN do painel\").",localOnly:"O painel só abre neste computador. Para o usar noutro dispositivo, define um PIN no plugin (parâmetro \"PIN do painel\").",blocked:"Demasiadas tentativas. Espera um minuto.",enter:"Entrar",dataDir:"Pasta: {d}",noQuestions:"Ainda não há perguntas.",emptyPeople:"Ainda ninguém entrou. Mostra o código QR no ecrã.",lobbyPrev:"Código QR e lista de participantes",lbPrev:"Top {n}",hiddenPrev:"Nada no ecrã",correct:"certa",waitingFirst:"Pronto para começar",tChoice:"Escolha A / B / C",tText:"Resposta escrita (ex. descreve esta foto)",image:"Imagem",addImage:"Adicionar imagem",removeImage:"Remover imagem",textHint:"Os participantes escrevem uma resposta (até 200 caracteres). Durante a votação, escolhe as melhores em \"Respostas escritas\" (★); ao revelar, as escolhidas aparecem no ecrã e ganham pontos.",writtenAnswers:"Respostas escritas",pickHelp:"★ = mostrar no ecrã ao revelar",noTexts:"Ainda não há respostas.",pickedN:"{n} escolhidas",pickPoints:"Pontos por resposta escrita escolhida",stopwatch:"Cronómetro (tempo de resposta no ecrã e nos telemóveis)",soundPhones:"Sons nos telemóveis",soundPanel:"Sons neste painel (para ligar ao som da sala)",tunOn:"🌍 Criar link público (internet)",tunOff:"Desligar link público",tunHelp:"Cria um endereço https na internet (Cloudflare, gratuito, sem conta): o público entra pelos dados móveis ou por qualquer rede. O endereço muda sempre que é criado.",tun1:"A preparar… (na primeira vez descarrega o cloudflared, ~40 MB)",tun2:"A ligar à Cloudflare…",tun3:"Online: ",tun4:"Erro: ",uploading:"A enviar imagem…",imgErr:"Não foi possível usar esta imagem.",answersN:"{n} respostas"},
+en:{panel:"Control panel",people:"Players",quizFile:"Quiz",onScreen:"On screen",back:"Back",advance:"Advance",reveal:"Reveal answer",nextQ:"Next question",lobby:"Lobby (QR)",leaderboard:"Leaderboard",hide:"Hide",open_:"Open voting",close_:"Close voting",joinTitle:"Players join",joinAt:"Players join at:",network:"Network used in the QR code",openPlay:"Open player page",questions:"Questions",participants:"Players",settings:"Settings",quizTitle:"Quiz title",addQ:"Add question",qPh:"Type the question…",optPh:"Option {l}",optC:"Option C (optional)",time:"Time",noLimit:"No limit",poll:"Poll (no correct answer)",showQ:"Show on screen",dup:"Duplicate",del:"Delete",up:"Move up",down:"Move down",s0:"Not started",s1:"Voting open",s2:"Voting closed",s3:"Answer revealed",scrlobby:"Lobby",scrquestion:"Question",scrleaderboard:"Leaderboard",scrhidden:"Hidden",votes:"{a} of {p} answered",left:"{s}s left",name:"Name",points:"Points",correctN:"Correct",answersN:"Answers",kick:"Remove",exportCsv:"Export results (CSV)",resetAnswers:"Reset answers",resetAll:"Remove all players",confirmResetA:"Delete all answers and points? Players stay.",confirmResetP:"Remove all players and answers?",confirmDel:"Delete this question?",confirmKick:"Remove {n}?",game:"Game",autoOpen:"Open voting when a question is shown",autoReveal:"Reveal the answer when time is up",speed:"Speed bonus (fast answers score more)",basePoints:"Points per correct answer",files:"Quiz files",open:"Open",newQuiz:"New quiz",saveAs:"Save as…",import:"Import JSON",export:"Export JSON",askName:"Quiz file name:",confirmOpen:"Open another quiz? The current one stays saved.",confirmFileDel:"Delete the file \"{n}\"?",saved:"Saved",connected:"Connected",offline:"Offline",pinTitle:"Panel PIN",pinMsg:"Enter the PIN set in the plugin (\"Panel PIN\" parameter).",localOnly:"The panel only opens on this computer. To use it on another device, set a PIN in the plugin (\"Panel PIN\" parameter).",blocked:"Too many attempts. Wait a minute.",enter:"Enter",dataDir:"Folder: {d}",noQuestions:"No questions yet.",emptyPeople:"Nobody has joined yet. Show the QR code on screen.",lobbyPrev:"QR code and player list",lbPrev:"Top {n}",hiddenPrev:"Nothing on screen",correct:"correct",waitingFirst:"Ready to start",tChoice:"Choice A / B / C",tText:"Written answer (e.g. describe this photo)",image:"Image",addImage:"Add image",removeImage:"Remove image",textHint:"Players type an answer (up to 200 characters). While voting, pick the best ones under \"Written answers\" (★); on reveal, the picked answers are shown on screen and score points.",writtenAnswers:"Written answers",pickHelp:"★ = show on screen on reveal",noTexts:"No answers yet.",pickedN:"{n} picked",pickPoints:"Points for a picked written answer",stopwatch:"Stopwatch (answer time on screen and phones)",soundPhones:"Sounds on the phones",soundPanel:"Sounds in this panel (to feed the venue sound)",tunOn:"🌍 Create public link (internet)",tunOff:"Turn off public link",tunHelp:"Creates an https address on the internet (Cloudflare, free, no account): players join over mobile data or any network. The address changes every time it is created.",tun1:"Preparing… (the first time it downloads cloudflared, ~40 MB)",tun2:"Connecting to Cloudflare…",tun3:"Online: ",tun4:"Error: ",uploading:"Uploading image…",imgErr:"Could not use this image.",answersN:"{n} answers"}};
 let L=localStorage.getItem("qz_lang")||((navigator.language||"").toLowerCase().startsWith("pt")?"pt":"en");
 const tr=(k,o)=>((T[L]||T.en)[k]||k).replace(/\{(\w)\}/g,(_,x)=>o&&o[x]!==undefined?o[x]:"");
 const $=id=>document.getElementById(id);
@@ -225,7 +253,31 @@ async function save(){
  if(!quiz)return;dirty=false;
  try{const r=await api("quiz",quiz);const j=await r.json();if(j.ok)toast(tr("saved"))}catch(e){}
 }
-function newQ(){return{id:0,text:"",options:["","",""],correct:0,time:20}}
+function newQ(){return{id:0,type:"choice",text:"",image:"",options:["","",""],correct:0,time:20}}
+// ---------- images: scaled down in the browser (max 1600 px) before upload
+let imgTarget=null;
+async function prepareImage(file){
+ if(/png/i.test(file.type)&&file.size<2500000)return file;
+ const url=URL.createObjectURL(file);
+ try{
+  const im=await new Promise((ok,ko)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=ko;i.src=url});
+  const k=Math.min(1,1600/Math.max(im.naturalWidth,im.naturalHeight));
+  const c=document.createElement("canvas");c.width=Math.round(im.naturalWidth*k);c.height=Math.round(im.naturalHeight*k);
+  c.getContext("2d").drawImage(im,0,0,c.width,c.height);
+  return await new Promise(ok=>c.toBlob(ok,"image/jpeg",0.86));
+ }finally{URL.revokeObjectURL(url)}
+}
+$("imgIn").onchange=async()=>{
+ const f=$("imgIn").files[0];$("imgIn").value="";if(!f||imgTarget===null)return;
+ const idx=imgTarget;toast(tr("uploading"));
+ try{
+  const blob=await prepareImage(f);
+  const h={"X-Quiz-Admin":"1","Content-Type":blob.type||"application/octet-stream"};if(pin)h["X-Quiz-Pin"]=pin;
+  const r=await fetch("/api/admin/upload",{method:"POST",headers:h,body:blob});const j=await r.json();
+  if(!j.ok)throw 0;
+  if(quiz.questions[idx])quiz.questions[idx].image=j.name;clearTimeout(saveTimer);renderQs();await save();
+ }catch(e){alert(tr("imgErr"))}
+};
 function renderQs(){
  const box=$("qs");if(!quiz){box.innerHTML="";return}
  const focus=document.activeElement&&document.activeElement.dataset?document.activeElement.dataset.f:null;
@@ -239,17 +291,23 @@ function renderQs(){
   const timeOpts=TIMES.map(t=>'<option value="'+t+'"'+(t===q.time?" selected":"")+'>'+(t?t+" s":tr("noLimit"))+'</option>').join("")+(TIMES.includes(q.time)?"":'<option value="'+q.time+'" selected>'+q.time+' s</option>');
   d.innerHTML='<div class="qtop"><span class="qnum">'+(i+1)+'</span><span class="status st'+st+'">'+tr("s"+st)+'</span><span class="small">'+(run&&run.answered?tr("votes",{a:run.answered,p:S.people.length}):"")+'</span><span class="sp" style="flex:1"></span>'+
   '<button class="btn pri" data-a="show">▶ '+tr("showQ")+'</button><button class="btn icon" data-a="up" title="'+tr("up")+'">↑</button><button class="btn icon" data-a="down" title="'+tr("down")+'">↓</button><button class="btn icon" data-a="dup" title="'+tr("dup")+'">⧉</button><button class="btn icon bad" data-a="del" title="'+tr("del")+'">🗑</button></div>'+
+  '<div class="row" style="margin-bottom:8px"><select data-s="type" style="width:auto"><option value="choice"'+(q.type!=="text"?" selected":"")+'>'+tr("tChoice")+'</option><option value="text"'+(q.type==="text"?" selected":"")+'>'+tr("tText")+'</option></select></div>'+
   '<textarea data-f="t'+i+'" maxlength="300" rows="2" placeholder="'+tr("qPh")+'"></textarea>'+
-  '<div class="opts">'+[0,1,2].map(k=>'<div class="o o'+k+'"><button class="k'+(q.correct===k?" right":"")+'" data-k="'+k+'" title="'+tr("correct")+'">'+LET[k]+'</button><input type="text" maxlength="120" data-f="o'+i+'_'+k+'" placeholder="'+(k===2?tr("optC"):tr("optPh",{l:LET[k]}))+'"></div>').join("")+'</div>'+
-  '<div class="qfoot"><label>⏱ '+tr("time")+' <select data-s="time">'+timeOpts+'</select></label><label><input type="checkbox" data-s="poll"'+(q.correct<0?" checked":"")+'> '+tr("poll")+'</label></div>';
+  '<div class="qimgrow">'+(q.image?'<img class="thumb" src="/media/'+q.image+'"><button class="btn icon" data-a="noimg">✕ '+tr("removeImage")+'</button>':'<button class="btn" data-a="img">🖼 '+tr("addImage")+'</button>')+'</div>'+
+  (q.type==="text"?'<div class="hint">'+tr("textHint")+'</div>':'')+
+  '<div class="opts"'+(q.type==="text"?' style="display:none"':'')+'>'+[0,1,2].map(k=>'<div class="o o'+k+'"><button class="k'+(q.correct===k?" right":"")+'" data-k="'+k+'" title="'+tr("correct")+'">'+LET[k]+'</button><input type="text" maxlength="120" data-f="o'+i+'_'+k+'" placeholder="'+(k===2?tr("optC"):tr("optPh",{l:LET[k]}))+'"></div>').join("")+'</div>'+
+  '<div class="qfoot"><label>⏱ '+tr("time")+' <select data-s="time">'+timeOpts+'</select></label><label'+(q.type==="text"?' style="display:none"':'')+'><input type="checkbox" data-s="poll"'+(q.correct<0?" checked":"")+'> '+tr("poll")+'</label></div>';
   const ta=d.querySelector("textarea");ta.value=q.text;ta.oninput=()=>{q.text=ta.value;markDirty()};
   d.querySelectorAll(".o input").forEach((inp,k)=>{inp.value=q.options[k]||"";inp.oninput=()=>{q.options[k]=inp.value;if(k===2&&!inp.value&&q.correct===2)q.correct=0;markDirty()}});
   d.querySelectorAll(".k").forEach(b=>b.onclick=()=>{q.correct=+b.dataset.k;markDirty();renderQs()});
   d.querySelector('[data-s="time"]').onchange=e=>{q.time=+e.target.value;markDirty()};
+  d.querySelector('[data-s="type"]').onchange=e=>{q.type=e.target.value;q.correct=q.type==="text"?-1:0;clearTimeout(saveTimer);renderQs();save()};
   d.querySelector('[data-s="poll"]').onchange=e=>{q.correct=e.target.checked?-1:0;markDirty();renderQs()};
   d.querySelectorAll("[data-a]").forEach(b=>b.onclick=async()=>{
    const a=b.dataset.a,qs=quiz.questions;
    if(a==="show"){if(dirty){clearTimeout(saveTimer);await save()}act("show",{i});return}
+   if(a==="img"){imgTarget=i;$("imgIn").click();return}
+   if(a==="noimg"){q.image="";clearTimeout(saveTimer);renderQs();await save();return}
    if(a==="up"&&i>0)[qs[i-1],qs[i]]=[qs[i],qs[i-1]];
    if(a==="down"&&i<qs.length-1)[qs[i+1],qs[i]]=[qs[i],qs[i+1]];
    if(a==="dup"){const c=JSON.parse(JSON.stringify(q));c.id=0;qs.splice(i+1,0,c)}
@@ -262,7 +320,23 @@ function renderQs(){
 }
 $("title").oninput=()=>{quiz.title=$("title").value;markDirty()};
 $("addQ").onclick=async()=>{quiz.questions.push(newQ());renderQs();clearTimeout(saveTimer);await save();await refresh();const t=$("qs").querySelectorAll("textarea");if(t.length)t[t.length-1].focus()};
-["sAutoOpen","sAutoReveal","sSpeed"].forEach(id=>$(id).onchange=()=>{const s=quiz.settings;s.autoOpen=$("sAutoOpen").checked;s.autoReveal=$("sAutoReveal").checked;s.speedBonus=$("sSpeed").checked;markDirty()});
+["sAutoOpen","sAutoReveal","sSpeed","sWatch","sSndP","sSndA"].forEach(id=>$(id).onchange=()=>{const s=quiz.settings;s.autoOpen=$("sAutoOpen").checked;s.autoReveal=$("sAutoReveal").checked;s.speedBonus=$("sSpeed").checked;s.stopwatch=$("sWatch").checked;s.soundPhones=$("sSndP").checked;s.soundPanel=$("sSndA").checked;markDirty();if(s.soundPanel){unlock();SFX.question()}});
+$("sPick").oninput=()=>{quiz.settings.pickPoints=Math.max(0,+$("sPick").value||0);markDirty()};
+$("tunBtn").onclick=()=>act("tunnel",{on:!(S&&S.tunnel&&S.tunnel.enabled)});
+// ---------- panel sounds
+let AC=null;
+function unlock(){try{if(!AC)AC=new(window.AudioContext||window.webkitAudioContext)();if(AC.state==="suspended")AC.resume()}catch(e){}}
+document.addEventListener("pointerdown",unlock,{passive:true});
+function tone(f,t0,d,type,vol){if(!AC||!quiz||!quiz.settings.soundPanel)return;const o=AC.createOscillator(),g=AC.createGain();o.type=type||"sine";o.frequency.value=f;const t=AC.currentTime+t0;g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(vol||0.3,t+0.015);g.gain.exponentialRampToValueAtTime(0.0001,t+d);o.connect(g).connect(AC.destination);o.start(t);o.stop(t+d+0.05)}
+const SFX={question:()=>{tone(660,0,.25);tone(990,.15,.4)},tick:()=>tone(1200,0,.06,"square",.1),gong:()=>{tone(196,0,1.2,"sine",.4);tone(392,0,.8,"triangle",.15)},reveal:()=>[523,659,784,1047].forEach((f,i)=>tone(f,i*.1,.3,"triangle",.3)),board:()=>[392,523,659,784,659,784,1047].forEach((f,i)=>tone(f,i*.12,.25,"triangle",.25))};
+let sndKey="",sndStatus=-1,sndTick=-1;
+function panelSounds(){
+ if(!S)return;const run=curRun(),q=S.current>=0?S.quiz.questions[S.current]:null;
+ const key=S.screen+":"+(q?q.id:"");const st=run?run.status:-1;
+ if(key!==sndKey){if(S.screen==="question"&&st===1)SFX.question();if(S.screen==="leaderboard")SFX.board();sndKey=key;sndStatus=st;return}
+ if(st!==sndStatus){if(st===3)SFX.reveal();else if(st===2&&run&&run.timeLeft!==undefined&&run.timeLeft<=0)SFX.gong();else if(st===1)SFX.question();sndStatus=st}
+ if(st===1&&run&&run.timeLeft!==undefined){const sec=Math.ceil(run.timeLeft);if(sec<=5&&sec>0&&sec!==sndTick){sndTick=sec;SFX.tick()}}
+}
 $("sPoints").oninput=()=>{quiz.settings.points=Math.max(0,+$("sPoints").value||0);markDirty()};
 
 // ---------- control
@@ -302,9 +376,9 @@ function renderState(){
  const q=S.current>=0?S.quiz.questions[S.current]:null,run=curRun();
  if(S.screen==="question"&&q){
   const st=run?run.status:0,n=q.options[2]?3:2,sum=run?run.counts.slice(0,n).reduce((a,b)=>a+b,0):0;
-  h='<div class="qn">'+tr("scrquestion")+' '+(S.current+1)+' / '+S.quiz.questions.length+'</div><span class="pill scr status st'+st+'">'+tr("s"+st)+'</span><div class="qt">'+esc(q.text)+'</div><div class="bars">';
+  h='<div class="qn">'+tr("scrquestion")+' '+(S.current+1)+' / '+S.quiz.questions.length+'</div><span class="pill scr status st'+st+'">'+tr("s"+st)+'</span><div class="qt">'+esc(q.text)+'</div>'+(q.image?'<img class="pvimg" src="/media/'+q.image+'">':'')+'<div class="bars"'+(q.type==="text"?' style="display:none"':'')+'>';
   for(let k=0;k<n;k++){const c=run?run.counts[k]:0,p=sum?Math.round(100*c/sum):0;h+='<div class="bar c'+k+(st===3&&q.correct===k?" right":"")+'"><i style="width:'+p+'%"></i><span class="l">'+LET[k]+'</span><span class="t">'+esc(q.options[k])+'</span><span class="n">'+c+' · '+p+'%</span></div>'}
-  h+='</div><div class="meta"><span class="pill">'+tr("votes",{a:run?run.answered:0,p:people})+'</span>'+(run&&run.timeLeft!==undefined?'<span class="pill">⏱ '+tr("left",{s:Math.ceil(run.timeLeft)})+'</span>':"")+'</div>';
+  h+='</div><div class="meta"><span class="pill">'+tr("votes",{a:run?run.answered:0,p:people})+'</span>'+(q.type==="text"&&run?'<span class="pill">★ '+tr("pickedN",{n:run.picked})+'</span>':'')+(run&&run.timeLeft!==undefined?'<span class="pill">⏱ '+tr("left",{s:Math.ceil(run.timeLeft)})+'</span>':"")+'</div>';
  }else if(S.screen==="leaderboard"){
   h='<div class="qn">'+tr("leaderboard")+'</div><div class="bars" style="margin-top:10px">'+S.people.slice(0,5).map((p,i)=>'<div class="bar"><span class="l" style="background:rgba(255,255,255,.12)">'+(i+1)+'</span><span class="t">'+esc(p.name)+'</span><span class="n">'+p.score+'</span></div>').join("")+'</div>';
  }else if(S.screen==="hidden"){h='<div class="empty">'+tr("hiddenPrev")+'</div>'}
@@ -313,6 +387,22 @@ function renderState(){
  const st=run?run.status:-1;
  $("bVote").textContent=st===1?tr("close_"):tr("open_");$("bVote").className="btn "+(st===1?"warn":"");
  $("bReveal").disabled=!q||st===3;
+ // written answers of the current question
+ const isText=S.screen==="question"&&q&&q.type==="text";
+ $("textsBox").style.display=isText?"block":"none";
+ if(isText){
+  $("textsCount").textContent=S.texts.length;
+  const sig=JSON.stringify(S.texts);
+  if($("texts").dataset.sig!==sig){$("texts").dataset.sig=sig;
+   $("texts").innerHTML=S.texts.length?S.texts.map(t=>'<div class="ta'+(t.picked?" on":"")+'"><button class="star" data-t="'+t.token+'" data-on="'+(t.picked?0:1)+'">'+(t.picked?"★":"☆")+'</button><div class="tx">'+esc(t.text)+'<div class="nm">'+esc(t.name)+' · '+t.secs+' s</div></div></div>').join(""):'<div class="empty">'+tr("noTexts")+'</div>';
+   $("texts").querySelectorAll(".star").forEach(b=>b.onclick=()=>act("pick",{q:q.id,token:b.dataset.t,on:b.dataset.on==="1"}));
+  }
+ }
+ // public link
+ const tn=S.tunnel||{};
+ $("tunBtn").textContent=tn.enabled?tr("tunOff"):tr("tunOn");$("tunBtn").className="btn "+(tn.enabled?"warn":"pri");
+ const ts=$("tunSt");ts.className="st"+(tn.state===3?" ok":tn.state===4?" err":"");
+ ts.textContent=!tn.enabled?"":tn.state===3?tr("tun3")+tn.url:tn.state===4?tr("tun4")+tn.message:tn.state===2?tr("tun2"):tr("tun1");
  // participants
  $("ppl").innerHTML=people?S.people.map(p=>'<tr><td>'+p.rank+'</td><td>'+esc(p.name)+'</td><td class="num">'+p.score+'</td><td class="num">'+p.correct+'</td><td class="num">'+p.answers+'</td><td style="text-align:right"><button class="btn icon bad" data-t="'+p.token+'" data-n="'+esc(p.name)+'">'+tr("kick")+'</button></td></tr>').join(""):'<tr><td colspan="6" class="empty">'+tr("emptyPeople")+'</td></tr>';
  $("ppl").querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{if(confirm(tr("confirmKick",{n:b.dataset.n})))act("kick",{token:b.dataset.t})});
@@ -326,9 +416,9 @@ async function refresh(){
   S=j;
   const nameChanged=j.name!==lastName;lastName=j.name;
   if(!quiz||nameChanged||(!dirty&&!editing()&&JSON.stringify(j.quiz)!==JSON.stringify(quiz))){
-   quiz=j.quiz;$("sAutoOpen").checked=quiz.settings.autoOpen;$("sAutoReveal").checked=quiz.settings.autoReveal;$("sSpeed").checked=quiz.settings.speedBonus;$("sPoints").value=quiz.settings.points;renderQs();if(nameChanged)loadFiles();
+   quiz=j.quiz;$("sAutoOpen").checked=quiz.settings.autoOpen;$("sAutoReveal").checked=quiz.settings.autoReveal;$("sSpeed").checked=quiz.settings.speedBonus;$("sPoints").value=quiz.settings.points;$("sPick").value=quiz.settings.pickPoints;$("sWatch").checked=quiz.settings.stopwatch;$("sSndP").checked=quiz.settings.soundPhones;$("sSndA").checked=quiz.settings.soundPanel;renderQs();if(nameChanged)loadFiles();
   }else if(j.v!==ver)updateQStatus();
-  ver=j.v;renderState();
+  ver=j.v;renderState();panelSounds();
  }catch(e){if(e.message!=="auth"){$("dot").classList.add("off");$("conn").textContent=tr("offline")}}
 }
 function editing(){const a=document.activeElement;return a&&(a.tagName==="TEXTAREA"||a.tagName==="INPUT"||a.tagName==="SELECT")&&a.closest("#pQ,#pS")}

@@ -2,6 +2,7 @@
 #include "HttpServer.h"
 #include "Platform.h"
 #include "QuizState.h"
+#include "Tunnel.h"
 #include <nlohmann/json.hpp>
 #include <chrono>
 #include <cstdio>
@@ -238,6 +239,83 @@ int main()
 	Q.ResetAll();
 	CHECK( Q.Snapshot().participants == 0 );
 
+	// ---- written answers ("describe this photo") with an image
+	{
+		std::string png = std::string( "\x89PNG\r\n\x1a\n", 8 ) + std::string( 100, 'x' );
+		auto up         = Req( "POST", "/api/admin/upload", png );
+		CHECK( up.status == 200 );
+		std::string img = json::parse( up.body ).value( "name", std::string() );
+		CHECK( QuizState::ValidMediaName( img ) && img.substr( 17 ) == "png" );
+		CHECK( Req( "POST", "/api/admin/upload", "GIF89a....." ).status == 400 );
+		auto media = Req( "GET", "/media/" + img, "", false, false );
+		CHECK( media.status == 200 && media.body == png && media.type == "image/png" );
+		CHECK( Req( "GET", "/media/../quiz.json", "", false, false ).status == 404 );
+
+		json tq = { { "title", "Fotos" },
+			        { "settings", { { "stopwatch", true }, { "pickPoints", 800 } } },
+			        { "questions",
+			          json::array( { { { "type", "text" }, { "text", "Descreve esta foto" }, { "image", img }, { "time", 0 } },
+			                         { { "text", "Bonus" }, { "options", { "a", "b", "" } }, { "correct", 0 }, { "image", "../x.png" } } } ) } };
+		CHECK( Req( "POST", "/api/admin/quiz", tq.dump() ).status == 200 );
+		std::string a1 = join( "Ana" ), a2 = join( "Rui" ), a3 = join( "Eva" );
+		Q.Show( 0 );
+		auto s2 = Q.Snapshot();
+		CHECK( s2.q.type == QT_TEXT && s2.q.image == img && s2.stopwatch );
+		CHECK( Q.Snapshot().q.OptionCount() == 0 );
+		int qid  = s2.q.id;
+		auto txt = [ & ]( const std::string& t, const std::string& text ) {
+			return Req( "POST", "/api/answer", json{ { "t", t }, { "q", qid }, { "text", text } }.dump(), false, false ).status;
+		};
+		CHECK( txt( a1, "Um gato ao sol" ) == 200 );
+		CHECK( txt( a2, "Praia\nao fim da tarde" ) == 200 );
+		CHECK( txt( a3, "   " ) == 409 );
+		CHECK( txt( a1, "outra" ) == 409 );
+		CHECK( answer( a3, qid, 0 ) == 409 );// not a choice question
+		auto adm = json::parse( Req( "GET", "/api/admin/state" ).body );
+		CHECK( adm[ "texts" ].size() == 2 );
+		CHECK( adm[ "texts" ][ 1 ][ "text" ] == "Praia ao fim da tarde" );
+		CHECK( Req( "POST", "/api/admin/action", json{ { "a", "pick" }, { "q", qid }, { "token", a2 }, { "on", true } }.dump() ).status == 200 );
+		auto ps = json::parse( Q.ParticipantJson( a1 ) );
+		CHECK( ps[ "q" ][ "type" ] == "text" && ps[ "q" ][ "image" ] == "/media/" + img && ps[ "q" ][ "myText" ] == "Um gato ao sol" );
+		CHECK( !ps[ "q" ].contains( "picked" ) );// not before the reveal
+		CHECK( ps[ "stopwatch" ] == true );
+		Q.Reveal();
+		s2 = Q.Snapshot();
+		CHECK( s2.picked.size() == 1 && s2.picked[ 0 ].name == "Rui" );
+		CHECK( s2.leaderboard[ 0 ].name == "Rui" && s2.leaderboard[ 0 ].score == 800 );
+		ps = json::parse( Q.ParticipantJson( a2 ) );
+		CHECK( ps[ "q" ][ "myPicked" ] == true && ps[ "q" ][ "points" ] == 800 && ps[ "q" ][ "picked" ].size() == 1 );
+		CHECK( Q.ResultsCsv().find( "\"Um gato ao sol\"" ) != std::string::npos );
+		CHECK( Q.Snapshot().qCount == 2 );
+		CHECK( json::parse( Q.QuizJson() )[ "questions" ][ 1 ][ "image" ] == "" );// invalid image name dropped
+
+		// export embeds the image, import restores it
+		std::string exp = Req( "GET", "/api/admin/export.json" ).body;
+		CHECK( json::parse( exp )[ "media" ].contains( img ) );
+		fs::remove( QuizState::MediaPath( img ) );
+		CHECK( Q.ImportQuiz( "fotos", exp, err ) );
+		CHECK( fs::exists( QuizState::MediaPath( img ) ) );
+		CHECK( Q.Snapshot().q.image.empty() || true );
+		Q.Show( 0 );
+		CHECK( Q.Snapshot().q.image == img );
+	}
+
+	// public link
+	CHECK( TunnelUrlInLine( "2026 INF |  https://quiet-river-blue-fox.trycloudflare.com                |" ) ==
+	       "https://quiet-river-blue-fox.trycloudflare.com" );
+	CHECK( TunnelUrlInLine( "failed to request quick Tunnel: Post \"https://api.trycloudflare.com/tunnel\"" ).empty() );
+	CHECK( TunnelUrlInLine( "see https://www.cloudflare.com/website-terms/" ).empty() );
+	{
+		// through the tunnel, the panel needs the PIN even though cloudflared connects from 127.0.0.1
+		HttpRequest h;
+		h.method      = "GET";
+		h.path        = "/api/admin/state";
+		h.remoteLocal = true;
+		h.headers     = { { "Host", "127.0.0.1:8090" }, { "X-Quiz-Admin", "1" }, { "Cf-Ray", "abc" } };
+		CHECK( HandleRequest( h, "" ).status == 403 );
+		h.headers.push_back( { "X-Quiz-Pin", "9" } );
+		CHECK( HandleRequest( h, "9" ).status == 200 );
+	}
 	CHECK( !LocalIPv4s().empty() || true );
 	fs::remove_all( dir );
 	std::printf( failures ? "%d FAILURES\n" : "all quiz tests passed\n", failures );

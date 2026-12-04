@@ -67,6 +67,9 @@ save_screen("question.ppm", "question.png")
 save_screen("reveal.ppm", "reveal.png")
 save_screen("leaderboard.ppm", "leaderboard.png")
 light = save_screen("light.ppm", "theme-light.png")
+save_screen("image-question.ppm", "image-question.png")
+save_screen("text-open.ppm", "text-open.png")
+save_screen("text-reveal.ppm", "text-reveal.png")
 
 # hero: screen + phone
 hero = backdrop(1600, 860)
@@ -86,8 +89,17 @@ for f in frames:
     x += f.size[0] + 44
 canvas.convert("RGB").save(os.path.join(dst, "phones.png"), optimize=True)
 
+# written answers on the phone
+frames = [phone_frame(n, 300) for n in ["phone-text.png", "phone-picked.png"]]
+canvas = backdrop(sum(f.size[0] for f in frames) + 44 * 3, max(f.size[1] for f in frames) + 88)
+x = 44
+for f in frames:
+    shadow_paste(canvas, f, x, 44, r=50)
+    x += f.size[0] + 44
+canvas.convert("RGB").save(os.path.join(dst, "phones-text.png"), optimize=True)
+
 # control panel
-for n in ["admin.png", "admin-players.png"]:
+for n in ["admin.png", "admin-players.png", "admin-text.png"]:
     Image.open(os.path.join(src, n)).convert("RGB").save(os.path.join(dst, n), optimize=True)
 
 # transparent theme over a stage-like picture (drawn here, not a photo)
