@@ -1,0 +1,36 @@
+# CI smoke test: the plugin's web server answers, the flow runs and every screen renders without GL errors.
+text 22 8191
+run 1
+sh curl -sf http://127.0.0.1:8191/ -o /dev/null
+sh curl -sf http://127.0.0.1:8191/qr.svg -o /dev/null
+sh curl -sf -X POST -d '{"name":"CI"}' http://127.0.0.1:8191/api/join -o /dev/null
+sh curl -sf -X POST -d '{"name":"Ana"}' http://127.0.0.1:8191/api/join -o /dev/null
+sh curl -sf -H "X-Quiz-Admin: 1" http://127.0.0.1:8191/api/admin/state -o /dev/null
+run 1
+shot lobby.ppm
+set 0 1
+set 0 0
+run 1
+shot question.ppm
+set 10 0
+set 11 2
+run 0.5
+set 4 1
+set 4 0
+run 1
+shot reveal.ppm
+set 7 1
+set 7 0
+run 1.5
+shot leaderboard.ppm
+set 16 1
+run 0.5
+set 16 2
+run 0.5
+set 8 1
+set 8 0
+run 1
+shot hidden.ppm
+set 6 1
+set 6 0
+run 0.5

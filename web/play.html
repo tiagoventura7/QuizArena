@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14122b">
+<title>Quiz</title>
+<style>
+:root{--bg1:#1b1640;--bg2:#0d0b1f;--card:rgba(255,255,255,.07);--line:rgba(255,255,255,.12);--txt:#f4f2ff;--dim:#a9a3c9;--acc:#8b6cff;--a:#4f7cff;--b:#ff9f1c;--c:#e84393;--ok:#22c55e;--bad:#ef4444}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;color:var(--txt);background:radial-gradient(120% 80% at 20% 0%,var(--bg1),var(--bg2));background-attachment:fixed;display:flex;flex-direction:column;min-height:100%}
+header{display:flex;align-items:center;gap:10px;padding:14px 18px;padding-top:max(14px,env(safe-area-inset-top))}
+.logo{width:30px;height:30px;border-radius:9px;background:linear-gradient(135deg,var(--acc),#ff5fa2);display:grid;place-items:center;font-weight:800;font-size:16px}
+header .t{font-weight:700;font-size:16px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.me{font-size:13px;color:var(--dim);text-align:right;line-height:1.2}
+.me b{color:var(--txt);display:block;font-size:15px}
+main{flex:1;display:flex;flex-direction:column;padding:8px 18px 24px;max-width:560px;width:100%;margin:0 auto}
+.view{display:none;flex:1;flex-direction:column;animation:in .35s ease}
+.view.on{display:flex}
+@keyframes in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+h1{font-size:28px;line-height:1.15;margin:18px 0 6px}
+p.sub{color:var(--dim);margin:0 0 22px;font-size:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:20px}
+input[type=text]{width:100%;font-size:20px;padding:16px 18px;border-radius:14px;border:2px solid var(--line);background:rgba(0,0,0,.25);color:var(--txt);outline:none}
+input[type=text]:focus{border-color:var(--acc)}
+.btn{display:block;width:100%;margin-top:14px;font-size:19px;font-weight:700;padding:16px;border:0;border-radius:14px;color:#fff;background:linear-gradient(135deg,var(--acc),#6a4bff);box-shadow:0 8px 24px rgba(123,92,255,.35)}
+.btn:disabled{opacity:.5}
+.center{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.pulse{width:84px;height:84px;border-radius:50%;background:radial-gradient(circle,var(--acc),transparent 70%);animation:p 1.8s ease-in-out infinite;margin-bottom:22px}
+@keyframes p{0%,100%{transform:scale(.8);opacity:.6}50%{transform:scale(1.1);opacity:1}}
+.big{font-size:26px;font-weight:800;margin:0 0 8px}
+.dim{color:var(--dim)}
+.qhead{display:flex;justify-content:space-between;align-items:center;margin:6px 0 10px;color:var(--dim);font-weight:600;font-size:14px;letter-spacing:.04em;text-transform:uppercase}
+.timer{text-transform:none;font-variant-numeric:tabular-nums;color:var(--txt);background:var(--card);border:1px solid var(--line);padding:4px 10px;border-radius:99px}
+.tbar{height:6px;border-radius:6px;background:rgba(255,255,255,.1);overflow:hidden;margin-bottom:16px}
+.tbar i{display:block;height:100%;width:100%;background:linear-gradient(90deg,var(--acc),#ff5fa2);transform-origin:left}
+.qtext{font-size:24px;font-weight:750;line-height:1.25;margin:0 0 20px;white-space:pre-wrap;word-wrap:break-word}
+.opts{display:flex;flex-direction:column;gap:12px}
+.opt{position:relative;display:flex;align-items:center;gap:14px;width:100%;text-align:left;font-size:19px;font-weight:650;padding:16px;border-radius:16px;border:2px solid transparent;color:#fff;background:var(--card);overflow:hidden;transition:transform .12s,opacity .2s,border-color .2s}
+.opt:active{transform:scale(.98)}
+.opt .l{flex:none;width:42px;height:42px;border-radius:12px;display:grid;place-items:center;font-weight:800;font-size:20px}
+.opt .tx{flex:1;position:relative;z-index:1;word-break:break-word}
+.opt .pc{position:relative;z-index:1;font-size:15px;color:var(--dim);font-variant-numeric:tabular-nums}
+.opt .bar{position:absolute;left:0;top:0;bottom:0;width:0;opacity:.22;transition:width .6s ease}
+.o0 .l,.o0 .bar{background:var(--a)}.o1 .l,.o1 .bar{background:var(--b)}.o2 .l,.o2 .bar{background:var(--c)}
+.opt.sel{border-color:#fff}
+.opt.dim{opacity:.35}
+.opt.right{border-color:var(--ok);background:rgba(34,197,94,.16)}
+.opt.right .l{background:var(--ok)}
+.opt.wrong{border-color:var(--bad)}
+.note{margin-top:18px;text-align:center;color:var(--dim);font-size:16px;min-height:24px}
+.result{margin:18px 0 6px;padding:18px;border-radius:18px;text-align:center;font-size:22px;font-weight:800}
+.result.ok{background:rgba(34,197,94,.18);color:#86efac}
+.result.ko{background:rgba(239,68,68,.16);color:#fca5a5}
+.result.na{background:var(--card);color:var(--dim)}
+.result small{display:block;font-size:15px;font-weight:600;margin-top:4px;color:var(--txt)}
+.lb{list-style:none;padding:0;margin:8px 0 0;display:flex;flex-direction:column;gap:8px}
+.lb li{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:14px;background:var(--card);font-size:17px}
+.lb .r{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:14px;background:rgba(255,255,255,.12)}
+.lb li:nth-child(1) .r{background:#f5c542;color:#3b2a00}.lb li:nth-child(2) .r{background:#cfd6e4;color:#222}.lb li:nth-child(3) .r{background:#d08a4f;color:#2a1300}
+.lb .n{flex:1;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lb .s{font-variant-numeric:tabular-nums;color:var(--dim);font-weight:700}
+.lb li.mine{outline:2px solid var(--acc)}
+.mystat{margin-top:16px;text-align:center;color:var(--dim)}
+.mystat b{color:var(--txt);font-size:20px}
+.off{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:#3a1220;color:#fecdd3;padding:8px 14px;border-radius:99px;font-size:14px;display:none}
+.err{color:#fca5a5;margin-top:10px;min-height:20px;font-size:15px}
+</style>
+</head>
+<body>
+<header><div class="logo">Q</div><div class="t" id="title">Quiz</div><div class="me" id="me"></div></header>
+<main>
+  <section class="view" id="vJoin">
+    <h1 id="joinTitle"></h1>
+    <p class="sub" data-i="joinSub"></p>
+    <form class="card" id="joinForm" autocomplete="off">
+      <input type="text" id="name" maxlength="24" autocomplete="nickname" enterkeyhint="go">
+      <button class="btn" id="joinBtn" type="submit" data-i="join"></button>
+      <div class="err" id="joinErr"></div>
+    </form>
+  </section>
+  <section class="view" id="vWait">
+    <div class="center"><div class="pulse"></div><p class="big" id="waitBig"></p><p class="dim" id="waitSub"></p></div>
+  </section>
+  <section class="view" id="vQ">
+    <div class="qhead"><span id="qNum"></span><span class="timer" id="qTimer"></span></div>
+    <div class="tbar" id="tbar"><i id="tfill"></i></div>
+    <p class="qtext" id="qText"></p>
+    <div class="opts" id="opts"></div>
+    <div id="res"></div>
+    <div class="note" id="qNote"></div>
+  </section>
+  <section class="view" id="vLb">
+    <h1 data-i="leaderboard"></h1>
+    <ol class="lb" id="lb"></ol>
+    <div class="mystat" id="myStat"></div>
+  </section>
+</main>
+<div class="off" id="off"></div>
+<script>
+const T={
+ pt:{joinSub:"Escreve o teu nome para entrar no quiz.",namePh:"O teu nome",join:"Entrar",hello:"Olá, {n}!",waitSub:"Aguarda pela próxima pergunta.",others:"{c} participantes",question:"Pergunta {i} de {n}",answered:"Resposta registada. Aguarda pelo resultado.",closed:"Votação fechada.",notOpen:"A votação ainda não abriu.",timeUp:"O tempo acabou.",right:"Certo!",wrong:"Errado",noAnswer:"Não respondeste",poll:"Obrigado pela tua resposta!",pts:"+{p} pontos",total:"Total: {s} pontos · {r}.º lugar",leaderboard:"Classificação",mine:"Tens <b>{s}</b> pontos · {r}.º lugar",offline:"Sem ligação… a tentar de novo",errName:"Escreve um nome.",errFull:"O quiz está cheio.",errGeneric:"Não foi possível entrar. Tenta de novo.",paused:"Em pausa",correctIs:"Resposta certa: {l}"},
+ en:{joinSub:"Type your name to join the quiz.",namePh:"Your name",join:"Join",hello:"Hi, {n}!",waitSub:"Waiting for the next question.",others:"{c} players",question:"Question {i} of {n}",answered:"Answer saved. Wait for the result.",closed:"Voting is closed.",notOpen:"Voting has not opened yet.",timeUp:"Time is up.",right:"Correct!",wrong:"Wrong",noAnswer:"You did not answer",poll:"Thanks for your answer!",pts:"+{p} points",total:"Total: {s} points · #{r}",leaderboard:"Leaderboard",mine:"You have <b>{s}</b> points · #{r}",offline:"Offline… retrying",errName:"Type a name.",errFull:"The quiz is full.",errGeneric:"Could not join. Try again.",paused:"Paused",correctIs:"Correct answer: {l}"}
+};
+const L=(new URLSearchParams(location.search).get("lang")||navigator.language||"en").toLowerCase().startsWith("pt")?"pt":"en";
+document.documentElement.lang=L;
+const tr=(k,o)=>(T[L][k]||k).replace(/\{(\w)\}/g,(_,x)=>o&&o[x]!==undefined?o[x]:"");
+document.querySelectorAll("[data-i]").forEach(e=>e.textContent=tr(e.dataset.i));
+const $=id=>document.getElementById(id);
+$("name").placeholder=tr("namePh");
+const LET=["A","B","C"];
+let token=localStorage.getItem("qz_token")||"",st=null,ver="",deadline=0,total=0,pending=false,lastQ=-1,sending=false;
+
+function show(id){document.querySelectorAll(".view").forEach(v=>v.classList.toggle("on",v.id===id))}
+function esc(s){const d=document.createElement("div");d.textContent=s;return d.innerHTML}
+
+$("joinForm").onsubmit=async e=>{
+ e.preventDefault();
+ const n=$("name").value.trim();
+ if(!n){$("joinErr").textContent=tr("errName");return}
+ $("joinBtn").disabled=true;$("joinErr").textContent="";
+ try{
+  const r=await fetch("/api/join",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:n})});
+  const j=await r.json();
+  if(!j.ok)throw new Error(j.error);
+  token=j.token;localStorage.setItem("qz_token",token);localStorage.setItem("qz_name",n);ver="";poll();
+ }catch(err){$("joinErr").textContent=err.message==="full"?tr("errFull"):err.message==="name"?tr("errName"):tr("errGeneric")}
+ $("joinBtn").disabled=false;
+};
+$("name").value=localStorage.getItem("qz_name")||"";
+
+async function answer(i){
+ if(!st||!st.q||st.q.my>=0||st.q.status!==1||sending)return;
+ sending=true;st.q.my=i;render();
+ try{
+  const r=await fetch("/api/answer",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({t:token,q:st.q.id,opt:i})});
+  const j=await r.json();
+  if(!j.ok&&j.error!=="already"){st.q.my=-1;}
+  if(navigator.vibrate)navigator.vibrate(30);
+ }catch(e){st.q.my=-1}
+ sending=false;ver="";render();
+}
+
+function render(){
+ if(!st)return;
+ $("title").textContent=st.title||"Quiz";document.title=st.title||"Quiz";
+ $("joinTitle").textContent=st.title||"Quiz";
+ if(!st.me){$("me").innerHTML="";show("vJoin");return}
+ $("me").innerHTML="<b>"+esc(st.me.name)+"</b>"+(st.me.score?st.me.score+" pts":"");
+ if(st.screen==="question"&&st.q){
+  const q=st.q;show("vQ");
+  $("qNum").textContent=tr("question",{i:q.i,n:q.n});
+  $("qText").textContent=q.text;
+  const box=$("opts");
+  if(lastQ!==q.id||box.children.length!==q.options.length){
+   lastQ=q.id;box.innerHTML="";
+   q.options.forEach((o,i)=>{const b=document.createElement("button");b.className="opt o"+i;b.innerHTML='<i class="bar"></i><span class="l">'+LET[i]+'</span><span class="tx"></span><span class="pc"></span>';b.querySelector(".tx").textContent=o;b.onclick=()=>answer(i);box.appendChild(b)});
+  }
+  const rev=q.status===3,sum=rev&&q.counts?q.counts.reduce((a,b)=>a+b,0):0;
+  [...box.children].forEach((b,i)=>{
+   b.classList.toggle("sel",q.my===i);
+   b.classList.toggle("right",rev&&q.correct===i);
+   b.classList.toggle("wrong",rev&&q.my===i&&q.correct>=0&&q.correct!==i);
+   b.classList.toggle("dim",(q.my>=0&&q.my!==i&&!rev)||(rev&&q.correct>=0&&q.correct!==i&&q.my!==i));
+   b.disabled=q.status!==1||q.my>=0;
+   const pct=sum?Math.round(100*q.counts[i]/sum):0;
+   b.querySelector(".bar").style.width=rev?pct+"%":"0";
+   b.querySelector(".pc").textContent=rev?pct+"%":"";
+  });
+  let note="",res="";
+  if(rev){
+   if(q.correct<0)res='<div class="result na">'+tr("poll")+'</div>';
+   else if(q.my<0)res='<div class="result na">'+tr("noAnswer")+'<small>'+tr("correctIs",{l:LET[q.correct]})+'</small></div>';
+   else if(q.my===q.correct)res='<div class="result ok">'+tr("right")+'<small>'+tr("pts",{p:q.points})+'</small></div>';
+   else res='<div class="result ko">'+tr("wrong")+'<small>'+tr("correctIs",{l:LET[q.correct]})+'</small></div>';
+   if(st.me.rank)note=tr("total",{s:st.me.score,r:st.me.rank});
+  }else if(q.my>=0)note=tr("answered");
+  else if(q.status===2)note=deadline&&q.timeLeft<=0?tr("timeUp"):tr("closed");
+  else if(q.status===0)note=tr("notOpen");
+  $("res").innerHTML=res;$("qNote").textContent=note;
+  if(q.timeLeft!==undefined){total=q.timeTotal;deadline=performance.now()+q.timeLeft*1000;pending=q.status===1}else{deadline=0;total=0}
+  $("tbar").style.visibility=total?"visible":"hidden";$("qTimer").style.visibility=total?"visible":"hidden";
+  tick();
+ }else if(st.screen==="leaderboard"){
+  show("vLb");
+  $("lb").innerHTML=(st.top||[]).map((p,i)=>'<li class="'+(st.me.rank===i+1?"mine":"")+'"><span class="r">'+(i+1)+'</span><span class="n">'+esc(p.name)+'</span><span class="s">'+p.score+'</span></li>').join("");
+  $("myStat").innerHTML=st.me.rank?tr("mine",{s:st.me.score,r:st.me.rank}):"";
+ }else{
+  show("vWait");
+  $("waitBig").textContent=tr("hello",{n:st.me.name});
+  $("waitSub").textContent=st.screen==="hidden"?tr("paused"):tr("waitSub")+" · "+tr("others",{c:st.people});
+ }
+}
+function tick(){
+ if(!total)return;
+ let left=pending?Math.max(0,(deadline-performance.now())/1000):Math.max(0,st&&st.q&&st.q.timeLeft||0);
+ $("qTimer").textContent=Math.ceil(left)+"s";
+ $("tfill").style.transform="scaleX("+(total?left/total:0)+")";
+}
+setInterval(tick,100);
+
+let fails=0;
+async function poll(){
+ try{
+  const r=await fetch("/api/state?t="+encodeURIComponent(token)+"&v="+ver,{cache:"no-store"});
+  if(r.status===200){
+   const j=await r.json();
+   if(token&&!j.me){token="";localStorage.removeItem("qz_token")}
+   if(st&&st.q&&j.q&&st.q.id===j.q.id&&st.q.my>=0&&j.q.my<0&&sending)j.q.my=st.q.my;
+   st=j;ver=j.v;render();
+  }
+  fails=0;$("off").style.display="none";
+ }catch(e){if(++fails>2){$("off").textContent=tr("offline");$("off").style.display="block"}}
+}
+poll();setInterval(poll,1000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden){ver="";poll()}});
+</script>
+</body>
+</html>

@@ -1,0 +1,138 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Create a release with this tag (e.g. v1.0.0). Tags with '-' become pre-releases."
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure
+        run: cmake -S . -B build -A x64 -DQZ_BUILD_TESTS=ON
+
+      - name: Build
+        run: cmake --build build --config Release --parallel
+
+      - name: Tests
+        shell: bash
+        run: |
+          export QZ_DATA_DIR="$RUNNER_TEMP/qz"
+          build/Release/quiz_tests.exe
+
+      - name: Package
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p pkg
+          cp build/Release/QuizArena.dll build/Release/QuizArena-PT.dll pkg/
+          cp README.md pkg/LEIA-ME_README.md
+          cp THIRD_PARTY_NOTICES.md pkg/
+          cp examples/*.json pkg/
+          cd pkg && 7z a -tzip ../QuizArena-Windows.zip . > /dev/null
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: QuizArena-Windows
+          path: QuizArena-Windows.zip
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure (universal arm64 + x86_64)
+        run: cmake -S . -B build -G Xcode -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DQZ_BUILD_TESTS=ON
+
+      - name: Build
+        run: cmake --build build --config Release --parallel
+
+      - name: Sign (ad-hoc)
+        run: |
+          set -euo pipefail
+          for B in build/Release/QuizArena.bundle build/Release/QuizArena-PT.bundle; do
+            codesign --force --sign - "$B"
+            codesign --verify --deep --strict "$B" && echo "$B signature OK"
+            lipo -info "$B/Contents/MacOS/$(basename "$B" .bundle)"
+          done
+
+      - name: Tests
+        run: |
+          set -euo pipefail
+          export QZ_DATA_DIR="$RUNNER_TEMP/qz"
+          build/Release/quiz_tests
+          cd tests
+          QZ_FRAME_DT=0.0333333 ../build/Release/test_host ../build/Release/QuizArena.bundle/Contents/MacOS/QuizArena 1280 720 smoke.txt
+          QZ_FRAME_DT=0.0333333 ../build/Release/test_host ../build/Release/QuizArena-PT.bundle/Contents/MacOS/QuizArena-PT 1080 1920 smoke.txt
+          tail -30 ~/Library/Logs/QuizArena.log
+
+      - name: Package
+        run: |
+          set -euo pipefail
+          mkdir -p pkg
+          cp -R build/Release/QuizArena.bundle build/Release/QuizArena-PT.bundle pkg/
+          cp README.md pkg/LEIA-ME_README.md
+          cp THIRD_PARTY_NOTICES.md pkg/
+          cp examples/*.json pkg/
+          ditto -c -k --keepParent pkg QuizArena-macOS.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: QuizArena-macOS
+          path: QuizArena-macOS.zip
+
+  linux-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install
+        run: sudo apt-get update && sudo apt-get install -y libglew-dev libegl-dev libgl-dev libegl-mesa0 fonts-dejavu-core
+      - name: Build
+        run: cmake -S . -B build -DQZ_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4
+      - name: Tests
+        run: |
+          set -euo pipefail
+          export QZ_DATA_DIR="$RUNNER_TEMP/qz"
+          build/quiz_tests
+          cd tests
+          QZ_FRAME_DT=0.0333333 EGL_PLATFORM=surfaceless ../build/test_host ../build/QuizArena.so 1280 720 smoke.txt
+          QZ_FRAME_DT=0.0333333 EGL_PLATFORM=surfaceless ../build/test_host ../build/QuizArena-PT.so 1080 1920 smoke.txt
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.release_tag != ''
+    needs: [windows, macos, linux-tests]
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Create release (tags with "-" become pre-releases)
+        run: |
+          set -euo pipefail
+          tag="${{ inputs.release_tag }}"
+          if [ -z "$tag" ]; then tag="${GITHUB_REF_NAME}"; fi
+          flags=""
+          if [[ "$tag" == *-* ]]; then flags="--prerelease"; fi
+          notes="release-notes/${tag}.md"
+          if [ -f "$notes" ]; then flags="$flags --notes-file $notes"; else flags="$flags --generate-notes"; fi
+          gh release create "$tag" dist/*.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Quiz Arena ${tag#v}" $flags

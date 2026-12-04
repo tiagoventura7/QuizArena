@@ -1,0 +1,61 @@
+# Documentation images (run by make_images.sh; the web server of the plugin answers on port 8097)
+text 22 8097
+text 24 http://192.168.1.50:8097
+set 10 0
+run 1
+sh python3 populate.py setup 8097
+run 3
+shot lobby.ppm
+sh python3 populate.py join 8097 phone-join.png
+# question 1, live votes
+set 0 1
+set 0 0
+run 0.5
+sh python3 populate.py vote 8097 2,13,4
+sh python3 populate.py phone 8097 phone-answer.png 1
+run 2.5
+shot question.ppm
+sh python3 populate.py admin 8097 admin.png
+# reveal
+set 4 1
+set 4 0
+run 2
+shot reveal.ppm
+sh python3 populate.py phone 8097 phone-result.png
+sh python3 populate.py admin 8097 admin-players.png pP
+# questions 2-4 to build the leaderboard
+set 0 1
+set 0 0
+run 0.2
+sh python3 populate.py vote 8097 4,17,5
+set 4 1
+set 4 0
+run 0.2
+set 0 1
+set 0 0
+run 0.2
+sh python3 populate.py vote 8097 5,3,18
+set 4 1
+set 4 0
+run 0.2
+set 0 1
+set 0 0
+run 0.2
+sh python3 populate.py vote 8097 2,20,4
+set 4 1
+set 4 0
+run 0.2
+set 7 1
+set 7 0
+run 3
+shot leaderboard.ppm
+sh python3 populate.py phone 8097 phone-leaderboard.png
+# themes
+set 16 1
+sh python3 populate.py action 8097 show 1
+run 2
+shot light.ppm
+set 16 2
+sh python3 populate.py action 8097 show 3
+run 2
+shot transparent.rgba

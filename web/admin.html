@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quiz Arena · Painel</title>
+<style>
+:root{--bg:#0f0d1f;--panel:#17142e;--panel2:#1e1a3b;--line:#2d2852;--txt:#f1efff;--dim:#9a94c0;--acc:#8b6cff;--acc2:#ff5fa2;--a:#4f7cff;--b:#ff9f1c;--c:#e84393;--ok:#22c55e;--warn:#f59e0b;--bad:#ef4444}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;background:var(--bg);color:var(--txt);font-size:14px}
+button,input,select,textarea{font:inherit;color:inherit}
+header{display:flex;align-items:center;gap:14px;padding:12px 20px;background:var(--panel);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+.logo{width:32px;height:32px;border-radius:10px;background:linear-gradient(135deg,var(--acc),var(--acc2));display:grid;place-items:center;font-weight:800}
+.brand{font-weight:800;font-size:17px}
+.brand small{display:block;font-weight:500;color:var(--dim);font-size:12px}
+.sp{flex:1}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:99px;background:var(--panel2);border:1px solid var(--line);color:var(--dim);font-size:13px;white-space:nowrap}
+.pill b{color:var(--txt)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--ok)}
+.dot.off{background:var(--bad)}
+.wrap{display:grid;grid-template-columns:minmax(360px,440px) 1fr;gap:18px;padding:18px 20px;align-items:start}
+@media(max-width:980px){.wrap{grid-template-columns:1fr}}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:18px}
+.box h2{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim);margin:0 0 12px;display:flex;align-items:center;gap:8px}
+.box h2 .sp{flex:1}
+.btn{border:1px solid var(--line);background:var(--panel2);border-radius:10px;padding:8px 12px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.btn:hover{border-color:var(--acc)}
+.btn.pri{background:linear-gradient(135deg,var(--acc),#6a4bff);border-color:transparent;font-weight:700}
+.btn.big{padding:12px 14px;font-weight:700;font-size:15px;justify-content:center}
+.btn.ok{background:rgba(34,197,94,.15);border-color:rgba(34,197,94,.5)}
+.btn.warn{background:rgba(245,158,11,.12);border-color:rgba(245,158,11,.45)}
+.btn.bad{background:rgba(239,68,68,.12);border-color:rgba(239,68,68,.45)}
+.btn.on{outline:2px solid var(--acc)}
+.btn:disabled{opacity:.4;cursor:default}
+a.btn{color:inherit;text-decoration:none}
+.ctl .btn{justify-content:center;min-width:0;white-space:normal;text-align:center;line-height:1.2}
+.btn.icon{padding:6px 9px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.join{display:flex;gap:14px;align-items:center}
+.join img{width:132px;height:132px;border-radius:10px;background:#fff;padding:6px;flex:none}
+.join .u{font-size:17px;font-weight:700;word-break:break-all;margin:4px 0 8px}
+.join select{max-width:100%}
+.preview{border-radius:14px;padding:16px;background:radial-gradient(120% 120% at 0% 0%,#2a2163,#120f27);border:1px solid var(--line);min-height:190px;position:relative}
+.preview .scr{position:absolute;top:12px;right:12px}
+.preview .qn{color:var(--dim);font-size:12px;text-transform:uppercase;letter-spacing:.06em;font-weight:700}
+.preview .qt{font-size:18px;font-weight:750;margin:6px 0 12px;padding-right:90px;white-space:pre-wrap}
+.bars{display:flex;flex-direction:column;gap:7px}
+.bar{position:relative;display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.06);overflow:hidden}
+.bar i{position:absolute;left:0;top:0;bottom:0;opacity:.28;transition:width .5s}
+.bar .l{width:24px;height:24px;border-radius:7px;display:grid;place-items:center;font-weight:800;font-size:13px;position:relative;flex:none}
+.bar span{position:relative}
+.bar .t{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar .n{font-variant-numeric:tabular-nums;color:var(--dim)}
+.bar.right{outline:2px solid var(--ok)}
+.c0 .l,.c0 i{background:var(--a)}.c1 .l,.c1 i{background:var(--b)}.c2 .l,.c2 i{background:var(--c)}
+.meta{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.status{font-weight:700}
+.st0{color:var(--dim)}.st1{color:var(--ok)}.st2{color:var(--warn)}.st3{color:var(--acc)}
+.ctl{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.tabs{display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap}
+.tab{padding:8px 14px;border-radius:10px;cursor:pointer;color:var(--dim);border:1px solid transparent;background:none}
+.tab.on{background:var(--panel);border-color:var(--line);color:var(--txt);font-weight:700}
+.page{display:none}.page.on{display:block}
+.titlebox{display:flex;gap:10px;align-items:center}
+input[type=text],input[type=number],input[type=password],textarea,select{background:#0c0a1c;border:1px solid var(--line);border-radius:10px;padding:9px 11px;outline:none;width:100%}
+input:focus,textarea:focus,select:focus{border-color:var(--acc)}
+textarea{resize:vertical;min-height:58px}
+.q{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px;transition:border-color .2s}
+.q.cur{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc) inset}
+.qtop{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.qnum{width:30px;height:30px;border-radius:9px;background:var(--panel2);display:grid;place-items:center;font-weight:800;flex:none}
+.opts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+@media(max-width:700px){.opts{grid-template-columns:1fr}}
+.o{display:flex;align-items:center;gap:6px}
+.o .k{flex:none;width:34px;height:38px;border-radius:9px;border:2px solid var(--line);background:none;font-weight:800;cursor:pointer}
+.o .k.right{background:var(--ok);border-color:var(--ok);color:#06240f}
+.o0 .k:not(.right){color:var(--a)}.o1 .k:not(.right){color:var(--b)}.o2 .k:not(.right){color:var(--c)}
+.qfoot{display:flex;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap}
+.qfoot select{width:auto}
+.qfoot label{display:flex;align-items:center;gap:6px;color:var(--dim)}
+.small{font-size:12px;color:var(--dim)}
+table{width:100%;border-collapse:collapse}
+td,th{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}
+th{color:var(--dim);font-weight:600;font-size:12px;text-transform:uppercase}
+td.num{font-variant-numeric:tabular-nums;text-align:right}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.set{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.set:last-child{border:0}
+.set input[type=number]{width:110px}
+.toast{position:fixed;bottom:18px;right:18px;background:var(--panel2);border:1px solid var(--line);padding:10px 14px;border-radius:12px;opacity:0;transition:opacity .3s;pointer-events:none}
+.toast.on{opacity:1}
+.lock{position:fixed;inset:0;background:rgba(8,6,20,.92);display:none;align-items:center;justify-content:center;z-index:9}
+.lock.on{display:flex}
+.lock .box{width:340px}
+.empty{color:var(--dim);text-align:center;padding:30px}
+.warnbox{background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.45);border-radius:12px;padding:10px 12px;margin-bottom:12px;display:none}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">Q</div>
+  <div class="brand">Quiz Arena<small data-i="panel"></small></div>
+  <span class="pill"><span class="dot" id="dot"></span><span id="conn"></span></span>
+  <div class="sp"></div>
+  <span class="pill"><span data-i="people"></span> <b id="hdrPeople">0</b></span>
+  <span class="pill"><span data-i="quizFile"></span> <b id="hdrName"></b></span>
+  <select id="lang" style="width:auto"><option value="pt">PT</option><option value="en">EN</option></select>
+</header>
+<div class="wrap">
+ <div>
+  <div class="warnbox" id="srvErr"></div>
+  <div class="box">
+   <h2><span data-i="onScreen"></span><span class="sp"></span><span class="pill status" id="scrName"></span></h2>
+   <div class="preview" id="preview"></div>
+   <div class="ctl">
+    <div class="grid2">
+     <button class="btn big" id="bBack">◀ <span data-i="back"></span></button>
+     <button class="btn big pri" id="bAdv"><span data-i="advance"></span> ▶</button>
+    </div>
+    <div class="grid3">
+     <button class="btn" id="bVote"></button>
+     <button class="btn ok" id="bReveal" data-i="reveal"></button>
+     <button class="btn" id="bNext" data-i="nextQ"></button>
+    </div>
+    <div class="grid3">
+     <button class="btn" id="bLobby" data-i="lobby"></button>
+     <button class="btn" id="bLb" data-i="leaderboard"></button>
+     <button class="btn" id="bHide" data-i="hide"></button>
+    </div>
+   </div>
+  </div>
+  <div class="box">
+   <h2 data-i="joinTitle"></h2>
+   <div class="join">
+    <img id="qr" alt="QR">
+    <div style="min-width:0;flex:1">
+     <div class="small" data-i="joinAt"></div>
+     <div class="u" id="joinUrl"></div>
+     <div class="small" data-i="network"></div>
+     <select id="ipSel"></select>
+     <div class="row" style="margin-top:8px"><a class="btn" id="openPlay" target="_blank" data-i="openPlay"></a></div>
+    </div>
+   </div>
+  </div>
+ </div>
+ <div>
+  <div class="tabs">
+   <button class="tab on" data-tab="pQ" data-i="questions"></button>
+   <button class="tab" data-tab="pP" data-i="participants"></button>
+   <button class="tab" data-tab="pS" data-i="settings"></button>
+  </div>
+  <div class="page on" id="pQ">
+   <div class="box titlebox">
+    <span class="small" data-i="quizTitle" style="white-space:nowrap"></span>
+    <input type="text" id="title" maxlength="120">
+   </div>
+   <div id="qs"></div>
+   <button class="btn pri big" id="addQ" style="width:100%">+ <span data-i="addQ"></span></button>
+  </div>
+  <div class="page" id="pP">
+   <div class="box">
+    <h2><span data-i="participants"></span> <span class="pill" id="pCount"></span><span class="sp"></span>
+     <a class="btn" id="csv" data-i="exportCsv"></a></h2>
+    <table><thead><tr><th>#</th><th data-i="name"></th><th style="text-align:right" data-i="points"></th><th style="text-align:right" data-i="correctN"></th><th style="text-align:right" data-i="answersN"></th><th></th></tr></thead><tbody id="ppl"></tbody></table>
+    <div class="row" style="margin-top:14px">
+     <button class="btn warn" id="resetA" data-i="resetAnswers"></button>
+     <button class="btn bad" id="resetP" data-i="resetAll"></button>
+    </div>
+   </div>
+  </div>
+  <div class="page" id="pS">
+   <div class="box">
+    <h2 data-i="game"></h2>
+    <div class="set"><span data-i="autoOpen"></span><input type="checkbox" id="sAutoOpen"></div>
+    <div class="set"><span data-i="autoReveal"></span><input type="checkbox" id="sAutoReveal"></div>
+    <div class="set"><span data-i="speed"></span><input type="checkbox" id="sSpeed"></div>
+    <div class="set"><span data-i="basePoints"></span><input type="number" id="sPoints" min="0" max="100000" step="100"></div>
+   </div>
+   <div class="box">
+    <h2 data-i="files"></h2>
+    <div class="row"><select id="fileSel" style="flex:1"></select><button class="btn" id="fOpen" data-i="open"></button><button class="btn bad icon" id="fDel" title="">🗑</button></div>
+    <div class="row"><button class="btn" id="fNew" data-i="newQuiz"></button><button class="btn" id="fSaveAs" data-i="saveAs"></button>
+     <button class="btn" id="fImport" data-i="import"></button><a class="btn" id="fExport" data-i="export"></a>
+     <input type="file" id="fileIn" accept=".json,application/json" hidden></div>
+    <div class="small" id="dataDir"></div>
+   </div>
+  </div>
+ </div>
+</div>
+<div class="lock" id="lock"><div class="box"><h2 data-i="pinTitle"></h2><p class="small" id="lockMsg"></p>
+ <form id="pinForm"><input type="password" id="pin" autocomplete="current-password"><button class="btn pri big" style="width:100%;margin-top:10px" data-i="enter"></button></form></div></div>
+<div class="toast" id="toast"></div>
+<script>
+const T={pt:{panel:"Painel de controlo",people:"Participantes",quizFile:"Quiz",onScreen:"No ecrã",back:"Voltar",advance:"Avançar",reveal:"Revelar resposta",nextQ:"Pergunta seguinte",lobby:"Entrada (QR)",leaderboard:"Classificação",hide:"Esconder",open_:"Abrir votação",close_:"Fechar votação",joinTitle:"Entrada dos participantes",joinAt:"Os participantes entram em:",network:"Rede usada no código QR",openPlay:"Abrir página do participante",questions:"Perguntas",participants:"Participantes",settings:"Definições",quizTitle:"Título do quiz",addQ:"Adicionar pergunta",qPh:"Escreve a pergunta…",optPh:"Opção {l}",optC:"Opção C (opcional)",time:"Tempo",noLimit:"Sem limite",poll:"Sondagem (sem resposta certa)",showQ:"Mostrar no ecrã",dup:"Duplicar",del:"Apagar",up:"Subir",down:"Descer",s0:"Por iniciar",s1:"Votação aberta",s2:"Votação fechada",s3:"Resposta revelada",scrlobby:"Entrada",scrquestion:"Pergunta",scrleaderboard:"Classificação",scrhidden:"Escondido",votes:"{a} de {p} responderam",left:"{s}s restantes",name:"Nome",points:"Pontos",correctN:"Certas",answersN:"Respostas",kick:"Remover",exportCsv:"Exportar resultados (CSV)",resetAnswers:"Repor respostas",resetAll:"Remover todos os participantes",confirmResetA:"Apagar todas as respostas e pontos? Os participantes mantêm-se.",confirmResetP:"Remover todos os participantes e respostas?",confirmDel:"Apagar esta pergunta?",confirmKick:"Remover {n}?",game:"Jogo",autoOpen:"Abrir a votação ao mostrar a pergunta",autoReveal:"Revelar a resposta quando o tempo acaba",speed:"Bónus de rapidez (respostas rápidas valem mais)",basePoints:"Pontos por resposta certa",files:"Ficheiros de quiz",open:"Abrir",newQuiz:"Novo quiz",saveAs:"Guardar como…",import:"Importar JSON",export:"Exportar JSON",askName:"Nome do ficheiro do quiz:",confirmOpen:"Abrir outro quiz? O atual fica guardado.",confirmFileDel:"Apagar o ficheiro \"{n}\"?",saved:"Guardado",connected:"Ligado",offline:"Sem ligação",pinTitle:"PIN do painel",pinMsg:"Introduz o PIN definido no plugin (parâmetro \"PIN do painel\").",localOnly:"O painel só abre neste computador. Para o usar noutro dispositivo, define um PIN no plugin (parâmetro \"PIN do painel\").",blocked:"Demasiadas tentativas. Espera um minuto.",enter:"Entrar",dataDir:"Pasta: {d}",noQuestions:"Ainda não há perguntas.",emptyPeople:"Ainda ninguém entrou. Mostra o código QR no ecrã.",lobbyPrev:"Código QR e lista de participantes",lbPrev:"Top {n}",hiddenPrev:"Nada no ecrã",correct:"certa",waitingFirst:"Pronto para começar"},
+en:{panel:"Control panel",people:"Players",quizFile:"Quiz",onScreen:"On screen",back:"Back",advance:"Advance",reveal:"Reveal answer",nextQ:"Next question",lobby:"Lobby (QR)",leaderboard:"Leaderboard",hide:"Hide",open_:"Open voting",close_:"Close voting",joinTitle:"Players join",joinAt:"Players join at:",network:"Network used in the QR code",openPlay:"Open player page",questions:"Questions",participants:"Players",settings:"Settings",quizTitle:"Quiz title",addQ:"Add question",qPh:"Type the question…",optPh:"Option {l}",optC:"Option C (optional)",time:"Time",noLimit:"No limit",poll:"Poll (no correct answer)",showQ:"Show on screen",dup:"Duplicate",del:"Delete",up:"Move up",down:"Move down",s0:"Not started",s1:"Voting open",s2:"Voting closed",s3:"Answer revealed",scrlobby:"Lobby",scrquestion:"Question",scrleaderboard:"Leaderboard",scrhidden:"Hidden",votes:"{a} of {p} answered",left:"{s}s left",name:"Name",points:"Points",correctN:"Correct",answersN:"Answers",kick:"Remove",exportCsv:"Export results (CSV)",resetAnswers:"Reset answers",resetAll:"Remove all players",confirmResetA:"Delete all answers and points? Players stay.",confirmResetP:"Remove all players and answers?",confirmDel:"Delete this question?",confirmKick:"Remove {n}?",game:"Game",autoOpen:"Open voting when a question is shown",autoReveal:"Reveal the answer when time is up",speed:"Speed bonus (fast answers score more)",basePoints:"Points per correct answer",files:"Quiz files",open:"Open",newQuiz:"New quiz",saveAs:"Save as…",import:"Import JSON",export:"Export JSON",askName:"Quiz file name:",confirmOpen:"Open another quiz? The current one stays saved.",confirmFileDel:"Delete the file \"{n}\"?",saved:"Saved",connected:"Connected",offline:"Offline",pinTitle:"Panel PIN",pinMsg:"Enter the PIN set in the plugin (\"Panel PIN\" parameter).",localOnly:"The panel only opens on this computer. To use it on another device, set a PIN in the plugin (\"Panel PIN\" parameter).",blocked:"Too many attempts. Wait a minute.",enter:"Enter",dataDir:"Folder: {d}",noQuestions:"No questions yet.",emptyPeople:"Nobody has joined yet. Show the QR code on screen.",lobbyPrev:"QR code and player list",lbPrev:"Top {n}",hiddenPrev:"Nothing on screen",correct:"correct",waitingFirst:"Ready to start"}};
+let L=localStorage.getItem("qz_lang")||((navigator.language||"").toLowerCase().startsWith("pt")?"pt":"en");
+const tr=(k,o)=>((T[L]||T.en)[k]||k).replace(/\{(\w)\}/g,(_,x)=>o&&o[x]!==undefined?o[x]:"");
+const $=id=>document.getElementById(id);
+const LET=["A","B","C"];
+const TIMES=[0,5,10,15,20,30,45,60,90,120,180,300];
+let S=null,quiz=null,dirty=false,saveTimer=0,pin=sessionStorage.getItem("qz_pin")||"",lastName="",lastIps="",ver="";
+
+function applyLang(){document.documentElement.lang=L;$("lang").value=L;document.querySelectorAll("[data-i]").forEach(e=>e.textContent=tr(e.dataset.i));$("title").placeholder="Quiz";renderQs();renderState()}
+$("lang").onchange=()=>{L=$("lang").value;localStorage.setItem("qz_lang",L);applyLang()};
+document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("on",x===b));document.querySelectorAll(".page").forEach(p=>p.classList.toggle("on",p.id===b.dataset.tab))});
+function toast(m){const t=$("toast");t.textContent=m;t.classList.add("on");clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove("on"),1600)}
+function esc(s){const d=document.createElement("div");d.textContent=s;return d.innerHTML}
+
+async function api(path,body){
+ const h={"X-Quiz-Admin":"1"};if(pin)h["X-Quiz-Pin"]=pin;
+ if(body!==undefined)h["Content-Type"]="application/json";
+ const r=await fetch("/api/admin/"+path,{method:body===undefined?"GET":"POST",headers:h,body:body===undefined?undefined:(typeof body==="string"?body:JSON.stringify(body)),cache:"no-store"});
+ if(r.status===401||r.status===403||r.status===429){const j=await r.json().catch(()=>({}));showLock(j.error);throw new Error("auth")}
+ $("lock").classList.remove("on");
+ return r;
+}
+function showLock(why){$("lock").classList.add("on");$("lockMsg").textContent=why==="local-only"?tr("localOnly"):why==="blocked"?tr("blocked"):tr("pinMsg");$("pinForm").style.display=why==="local-only"?"none":"block"}
+$("pinForm").onsubmit=e=>{e.preventDefault();pin=$("pin").value;sessionStorage.setItem("qz_pin",pin);refresh()};
+const act=(a,x)=>api("action",Object.assign({a},x||{})).then(refresh).catch(()=>{});
+
+// ---------- quiz editor
+function markDirty(){dirty=true;clearTimeout(saveTimer);saveTimer=setTimeout(save,600)}
+async function save(){
+ if(!quiz)return;dirty=false;
+ try{const r=await api("quiz",quiz);const j=await r.json();if(j.ok)toast(tr("saved"))}catch(e){}
+}
+function newQ(){return{id:0,text:"",options:["","",""],correct:0,time:20}}
+function renderQs(){
+ const box=$("qs");if(!quiz){box.innerHTML="";return}
+ const focus=document.activeElement&&document.activeElement.dataset?document.activeElement.dataset.f:null;
+ const sel=focus&&document.activeElement.selectionStart;
+ $("title").value=quiz.title||"";
+ if(!quiz.questions.length){box.innerHTML='<div class="empty">'+tr("noQuestions")+'</div>';return}
+ box.innerHTML="";
+ quiz.questions.forEach((q,i)=>{
+  const run=S&&S.runs?S.runs.find(r=>r.id===q.id):null;const st=run?run.status:0;
+  const d=document.createElement("div");d.className="q"+(S&&S.current===i&&S.screen==="question"?" cur":"");
+  const timeOpts=TIMES.map(t=>'<option value="'+t+'"'+(t===q.time?" selected":"")+'>'+(t?t+" s":tr("noLimit"))+'</option>').join("")+(TIMES.includes(q.time)?"":'<option value="'+q.time+'" selected>'+q.time+' s</option>');
+  d.innerHTML='<div class="qtop"><span class="qnum">'+(i+1)+'</span><span class="status st'+st+'">'+tr("s"+st)+'</span><span class="small">'+(run&&run.answered?tr("votes",{a:run.answered,p:S.people.length}):"")+'</span><span class="sp" style="flex:1"></span>'+
+  '<button class="btn pri" data-a="show">▶ '+tr("showQ")+'</button><button class="btn icon" data-a="up" title="'+tr("up")+'">↑</button><button class="btn icon" data-a="down" title="'+tr("down")+'">↓</button><button class="btn icon" data-a="dup" title="'+tr("dup")+'">⧉</button><button class="btn icon bad" data-a="del" title="'+tr("del")+'">🗑</button></div>'+
+  '<textarea data-f="t'+i+'" maxlength="300" rows="2" placeholder="'+tr("qPh")+'"></textarea>'+
+  '<div class="opts">'+[0,1,2].map(k=>'<div class="o o'+k+'"><button class="k'+(q.correct===k?" right":"")+'" data-k="'+k+'" title="'+tr("correct")+'">'+LET[k]+'</button><input type="text" maxlength="120" data-f="o'+i+'_'+k+'" placeholder="'+(k===2?tr("optC"):tr("optPh",{l:LET[k]}))+'"></div>').join("")+'</div>'+
+  '<div class="qfoot"><label>⏱ '+tr("time")+' <select data-s="time">'+timeOpts+'</select></label><label><input type="checkbox" data-s="poll"'+(q.correct<0?" checked":"")+'> '+tr("poll")+'</label></div>';
+  const ta=d.querySelector("textarea");ta.value=q.text;ta.oninput=()=>{q.text=ta.value;markDirty()};
+  d.querySelectorAll(".o input").forEach((inp,k)=>{inp.value=q.options[k]||"";inp.oninput=()=>{q.options[k]=inp.value;if(k===2&&!inp.value&&q.correct===2)q.correct=0;markDirty()}});
+  d.querySelectorAll(".k").forEach(b=>b.onclick=()=>{q.correct=+b.dataset.k;markDirty();renderQs()});
+  d.querySelector('[data-s="time"]').onchange=e=>{q.time=+e.target.value;markDirty()};
+  d.querySelector('[data-s="poll"]').onchange=e=>{q.correct=e.target.checked?-1:0;markDirty();renderQs()};
+  d.querySelectorAll("[data-a]").forEach(b=>b.onclick=async()=>{
+   const a=b.dataset.a,qs=quiz.questions;
+   if(a==="show"){if(dirty){clearTimeout(saveTimer);await save()}act("show",{i});return}
+   if(a==="up"&&i>0)[qs[i-1],qs[i]]=[qs[i],qs[i-1]];
+   if(a==="down"&&i<qs.length-1)[qs[i+1],qs[i]]=[qs[i],qs[i+1]];
+   if(a==="dup"){const c=JSON.parse(JSON.stringify(q));c.id=0;qs.splice(i+1,0,c)}
+   if(a==="del"){if(!confirm(tr("confirmDel")))return;qs.splice(i,1)}
+   clearTimeout(saveTimer);renderQs();await save();refresh();
+  });
+  box.appendChild(d);
+ });
+ if(focus){const e=box.querySelector('[data-f="'+focus+'"]');if(e){e.focus();try{e.setSelectionRange(sel,sel)}catch(x){}}}
+}
+$("title").oninput=()=>{quiz.title=$("title").value;markDirty()};
+$("addQ").onclick=async()=>{quiz.questions.push(newQ());renderQs();clearTimeout(saveTimer);await save();await refresh();const t=$("qs").querySelectorAll("textarea");if(t.length)t[t.length-1].focus()};
+["sAutoOpen","sAutoReveal","sSpeed"].forEach(id=>$(id).onchange=()=>{const s=quiz.settings;s.autoOpen=$("sAutoOpen").checked;s.autoReveal=$("sAutoReveal").checked;s.speedBonus=$("sSpeed").checked;markDirty()});
+$("sPoints").oninput=()=>{quiz.settings.points=Math.max(0,+$("sPoints").value||0);markDirty()};
+
+// ---------- control
+$("bAdv").onclick=()=>act("advance");$("bBack").onclick=()=>act("back");
+$("bReveal").onclick=()=>act("reveal");$("bNext").onclick=()=>act("next");
+$("bLobby").onclick=()=>act("lobby");$("bLb").onclick=()=>act("leaderboard");$("bHide").onclick=()=>act("hide");
+$("bVote").onclick=()=>{const r=curRun();act(r&&r.status===1?"close":"open")};
+$("resetA").onclick=()=>{if(confirm(tr("confirmResetA")))act("resetAnswers")};
+$("resetP").onclick=()=>{if(confirm(tr("confirmResetP")))act("resetAll")};
+$("ipSel").onchange=()=>act("ip",{ip:$("ipSel").value});
+function curRun(){if(!S||S.current<0)return null;const q=S.quiz.questions[S.current];return q&&S.runs.find(r=>r.id===q.id)}
+async function download(path,name){try{const r=await api(path);const b=await r.blob();const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}catch(e){}}
+$("csv").onclick=()=>download("export.csv",(S?S.name:"quiz")+"-results.csv");
+$("fExport").onclick=()=>download("export.json",(S?S.name:"quiz")+".json");
+async function file(a,name,data){try{const r=await api("file",{a,name,data});const j=await r.json();if(!j.ok)alert(j.error);else{lastName="";ver="";await refresh();loadFiles()}}catch(e){}}
+$("fOpen").onclick=()=>{const n=$("fileSel").value;if(n&&S&&n!==S.name&&confirm(tr("confirmOpen")))file("open",n)};
+$("fDel").onclick=()=>{const n=$("fileSel").value;if(n&&S&&n!==S.name&&confirm(tr("confirmFileDel",{n})))file("delete",n)};
+$("fNew").onclick=()=>{const n=prompt(tr("askName"));if(n)file("new",n)};
+$("fSaveAs").onclick=()=>{const n=prompt(tr("askName"),S?S.name:"");if(n)file("saveas",n)};
+$("fImport").onclick=()=>$("fileIn").click();
+$("fileIn").onchange=async()=>{const f=$("fileIn").files[0];if(!f)return;const txt=await f.text();const n=prompt(tr("askName"),f.name.replace(/\.json$/i,""));if(n)file("import",n,txt);$("fileIn").value=""};
+async function loadFiles(){try{const r=await api("quizzes");const j=await r.json();$("fileSel").innerHTML=j.list.map(n=>'<option'+(n===j.current?" selected":"")+'>'+esc(n)+'</option>').join("")}catch(e){}}
+
+function renderState(){
+ if(!S)return;
+ const people=S.people.length;
+ $("hdrPeople").textContent=people;$("hdrName").textContent=S.name;$("pCount").textContent=people;
+ $("scrName").textContent=tr("scr"+S.screen);
+ $("joinUrl").textContent=S.joinUrl;$("openPlay").href=S.joinUrl||"/";
+ $("srvErr").style.display=S.serverError?"block":"none";$("srvErr").textContent=S.serverError?"⚠ "+S.serverError:"";
+ const ips=S.ips.join(",");
+ if(ips!==lastIps){lastIps=ips;$("ipSel").innerHTML=S.ips.map(ip=>'<option'+(S.joinUrl.indexOf("//"+ip+":")>0||S.joinUrl.indexOf("//"+ip+"/")>0?" selected":"")+'>'+ip+'</option>').join("");$("qr").src="/qr.svg?u="+encodeURIComponent(S.joinUrl)}
+ if($("qr").dataset.u!==S.joinUrl){$("qr").dataset.u=S.joinUrl;$("qr").src="/qr.svg?u="+encodeURIComponent(S.joinUrl)}
+ $("dataDir").textContent=tr("dataDir",{d:S.dataDir});
+ // preview
+ const pv=$("preview");let h="";
+ const q=S.current>=0?S.quiz.questions[S.current]:null,run=curRun();
+ if(S.screen==="question"&&q){
+  const st=run?run.status:0,n=q.options[2]?3:2,sum=run?run.counts.slice(0,n).reduce((a,b)=>a+b,0):0;
+  h='<div class="qn">'+tr("scrquestion")+' '+(S.current+1)+' / '+S.quiz.questions.length+'</div><span class="pill scr status st'+st+'">'+tr("s"+st)+'</span><div class="qt">'+esc(q.text)+'</div><div class="bars">';
+  for(let k=0;k<n;k++){const c=run?run.counts[k]:0,p=sum?Math.round(100*c/sum):0;h+='<div class="bar c'+k+(st===3&&q.correct===k?" right":"")+'"><i style="width:'+p+'%"></i><span class="l">'+LET[k]+'</span><span class="t">'+esc(q.options[k])+'</span><span class="n">'+c+' · '+p+'%</span></div>'}
+  h+='</div><div class="meta"><span class="pill">'+tr("votes",{a:run?run.answered:0,p:people})+'</span>'+(run&&run.timeLeft!==undefined?'<span class="pill">⏱ '+tr("left",{s:Math.ceil(run.timeLeft)})+'</span>':"")+'</div>';
+ }else if(S.screen==="leaderboard"){
+  h='<div class="qn">'+tr("leaderboard")+'</div><div class="bars" style="margin-top:10px">'+S.people.slice(0,5).map((p,i)=>'<div class="bar"><span class="l" style="background:rgba(255,255,255,.12)">'+(i+1)+'</span><span class="t">'+esc(p.name)+'</span><span class="n">'+p.score+'</span></div>').join("")+'</div>';
+ }else if(S.screen==="hidden"){h='<div class="empty">'+tr("hiddenPrev")+'</div>'}
+ else{h='<div class="qn">'+tr("scrlobby")+'</div><div class="qt" style="padding:0">'+esc(S.quiz.title||"Quiz")+'</div><div class="small">'+tr("lobbyPrev")+' · '+people+' '+tr("people").toLowerCase()+'</div><div class="meta">'+S.people.slice(-12).reverse().map(p=>'<span class="pill">'+esc(p.name)+'</span>').join("")+'</div>'}
+ pv.innerHTML=h;
+ const st=run?run.status:-1;
+ $("bVote").textContent=st===1?tr("close_"):tr("open_");$("bVote").className="btn "+(st===1?"warn":"");
+ $("bReveal").disabled=!q||st===3;
+ // participants
+ $("ppl").innerHTML=people?S.people.map(p=>'<tr><td>'+p.rank+'</td><td>'+esc(p.name)+'</td><td class="num">'+p.score+'</td><td class="num">'+p.correct+'</td><td class="num">'+p.answers+'</td><td style="text-align:right"><button class="btn icon bad" data-t="'+p.token+'" data-n="'+esc(p.name)+'">'+tr("kick")+'</button></td></tr>').join(""):'<tr><td colspan="6" class="empty">'+tr("emptyPeople")+'</td></tr>';
+ $("ppl").querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{if(confirm(tr("confirmKick",{n:b.dataset.n})))act("kick",{token:b.dataset.t})});
+ document.querySelectorAll(".q").forEach((d,i)=>d.classList.toggle("cur",S.current===i&&S.screen==="question"));
+}
+
+async function refresh(){
+ try{
+  const r=await api("state");const j=await r.json();
+  $("dot").classList.remove("off");$("conn").textContent=tr("connected");
+  S=j;
+  const nameChanged=j.name!==lastName;lastName=j.name;
+  if(!quiz||nameChanged||(!dirty&&!editing()&&JSON.stringify(j.quiz)!==JSON.stringify(quiz))){
+   quiz=j.quiz;$("sAutoOpen").checked=quiz.settings.autoOpen;$("sAutoReveal").checked=quiz.settings.autoReveal;$("sSpeed").checked=quiz.settings.speedBonus;$("sPoints").value=quiz.settings.points;renderQs();if(nameChanged)loadFiles();
+  }else if(j.v!==ver)updateQStatus();
+  ver=j.v;renderState();
+ }catch(e){if(e.message!=="auth"){$("dot").classList.add("off");$("conn").textContent=tr("offline")}}
+}
+function editing(){const a=document.activeElement;return a&&(a.tagName==="TEXTAREA"||a.tagName==="INPUT"||a.tagName==="SELECT")&&a.closest("#pQ,#pS")}
+function updateQStatus(){
+ document.querySelectorAll("#qs .q").forEach((d,i)=>{const q=quiz.questions[i];if(!q)return;const run=S.runs.find(r=>r.id===q.id);const st=run?run.status:0;const s=d.querySelector(".status");if(s){s.className="status st"+st;s.textContent=tr("s"+st)}const sm=d.querySelector(".qtop .small");if(sm)sm.textContent=run&&run.answered?tr("votes",{a:run.answered,p:S.people.length}):""});
+}
+applyLang();refresh();setInterval(refresh,1000);
+</script>
+</body>
+</html>

@@ -1,0 +1,55 @@
+{
+  "title": "Quiz da Festa de Fim de Ano",
+  "questions": [
+    {
+      "text": "Qual é o maior oceano do planeta?",
+      "options": [
+        "Atlântico",
+        "Pacífico",
+        "Índico"
+      ],
+      "correct": 1,
+      "time": 20
+    },
+    {
+      "text": "Em que ano chegou o Homem à Lua?",
+      "options": [
+        "1965",
+        "1969",
+        "1972"
+      ],
+      "correct": 1,
+      "time": 20
+    },
+    {
+      "text": "Qual destes instrumentos tem 88 teclas?",
+      "options": [
+        "Órgão",
+        "Acordeão",
+        "Piano"
+      ],
+      "correct": 2,
+      "time": 15
+    },
+    {
+      "text": "Qual é o elemento químico com o símbolo O?",
+      "options": [
+        "Ouro",
+        "Oxigénio",
+        "Ósmio"
+      ],
+      "correct": 1,
+      "time": 20
+    },
+    {
+      "text": "Qual foi o melhor momento da noite?",
+      "options": [
+        "O jantar",
+        "O concerto",
+        "O fogo de artifício"
+      ],
+      "correct": -1,
+      "time": 0
+    }
+  ]
+}
